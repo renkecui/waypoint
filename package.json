@@ -1,0 +1,19 @@
+{
+  "name": "waypoint",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A private, in-browser trip planner: traveler profiles, points, trips and flights.",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  }
+}
