@@ -11,7 +11,7 @@ const dlg = $<HTMLDialogElement>("#dlg");
 let unlockError = "";
 
 const route = () => location.hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent);
-const go = (h: string) => (location.hash = h);
+const go = (h: string) => (location.hash === h ? render() : (location.hash = h));
 const d = () => store.data;
 const tripOf = (id?: string) => d().trips.find((t) => t.id === id);
 
