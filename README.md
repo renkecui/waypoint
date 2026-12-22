@@ -19,7 +19,8 @@ The site is public, but your data is not:
   (`connect-src 'none'`). Nothing you enter leaves your device.
 - **Optional encryption:** set a passphrase on the Data page and the stored copy is
   encrypted with AES-256-GCM (key from PBKDF2-SHA-256, 600,000 rounds). The key is kept
-  in memory only, and the app locks after 15 idle minutes. A forgotten passphrase can't
+  in memory only, and the app locks after 15 idle minutes. "Remember on this device" is an opt-in that
+  keeps a non-extractable key in IndexedDB (never the passphrase, never a cookie). A forgotten passphrase can't
   be recovered.
 - **No passwords.** "Connecting" an airline or hotel account means keeping its balance
   and an optional member number (shown masked), plus a link to the program's own site.

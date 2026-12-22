@@ -6,8 +6,9 @@ export function unlockScreen(error = ""): string {
       <span class="lock-ico" aria-hidden="true">🔒</span>
       <h1 class="display sm">Locked</h1>
       <p class="muted">Your trips are encrypted in this browser. Enter your passphrase to open them.</p>
-      <form id="unlock-form" class="form" autocomplete="off">
+      <form id="unlock-form" class="form">
         <label><span>Passphrase</span><input type="password" name="pass" required autofocus autocomplete="current-password"></label>
+        <label class="check"><input type="checkbox" name="remember"> Remember on this device</label>
         ${error ? `<p class="err" role="alert">${esc(error)}</p>` : ""}
         <button class="btn" type="submit">Unlock</button>
       </form>
@@ -17,7 +18,7 @@ export function unlockScreen(error = ""): string {
   </section>`;
 }
 
-export function privacyPage(encrypted: boolean, counts: { travelers: number; trips: number }): string {
+export function privacyPage(encrypted: boolean, remembered: boolean, counts: { travelers: number; trips: number }): string {
   return `<section class="page narrow">
     <p class="kicker">Privacy & data</p>
     <h1 class="display">Your data stays here</h1>
@@ -34,13 +35,16 @@ export function privacyPage(encrypted: boolean, counts: { travelers: number; tri
 
     <div class="card">
       <div class="row-h"><div><p class="kicker">Encryption</p><h3>${encrypted ? "On: data is encrypted" : "Off: data is stored unencrypted"}</h3></div><span class="chip ${encrypted ? "ok" : "warn"}">${encrypted ? "AES-256" : "Recommended"}</span></div>
-      <p class="muted small">With a passphrase, data is encrypted with AES-256-GCM before it's saved. The key is derived from your passphrase (PBKDF2, 600,000 rounds) and kept only in memory. The app locks itself after 15 idle minutes. There is no way to recover a forgotten passphrase.</p>
-      <form id="pass-form" class="form" autocomplete="off">
+      <p class="muted small">With a passphrase, data is encrypted with AES-256-GCM before it's saved. The key is derived from your passphrase (PBKDF2, 600,000 rounds) and kept only in memory, unless you choose to be remembered below. The app locks itself after 15 idle minutes. There is no way to recover a forgotten passphrase.</p>
+      ${encrypted ? "" : `<p class="muted small">Tick "Remember on this device" to skip the passphrase here. Only do that on a device that's yours and has a screen lock.</p>`}
+      ${encrypted ? `<label class="switch"><input type="checkbox" data-action="remember" ${remembered ? "checked" : ""}><span><b>Remember on this device</b><small>Opens without the passphrase and doesn't lock when idle. Anyone who can use this browser can open your trips, so only turn it on for a device that's yours and has a screen lock. The passphrase isn't saved, only a key that can't be copied out. "Lock now" turns this off.</small></span></label>` : ""}
+      <form id="pass-form" class="form">
         <div class="grid2">
           <label><span>${encrypted ? "New passphrase" : "Passphrase"}</span><input type="password" name="pass" minlength="10" required autocomplete="new-password"></label>
           <label><span>Repeat it</span><input type="password" name="pass2" minlength="10" required autocomplete="new-password"></label>
         </div>
         <p class="muted small">At least 10 characters. A few random words works well.</p>
+        ${encrypted ? "" : `<label class="check"><input type="checkbox" name="remember"> Remember on this device</label>`}
         <div class="form-foot"><span>${encrypted ? `<button type="button" class="btn ghost" data-action="lock-now">Lock now</button> <button type="button" class="btn ghost" data-action="remove-pass">Turn off encryption</button>` : ""}</span><button class="btn" type="submit">${encrypted ? "Change passphrase" : "Turn on encryption"}</button></div>
       </form>
     </div>

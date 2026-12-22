@@ -423,3 +423,9 @@ body { overflow-wrap: break-word; -webkit-text-size-adjust: 100%; text-size-adju
 .city-top::after { content: ""; position: absolute; right: -22px; bottom: -70px; width: 180px; height: 150px; border-radius: 50%; background: #fff8ea; opacity: .28; }
 .city-top .lm { position: absolute; right: 16px; bottom: 6px; width: 100px; height: 104px; z-index: 1; }
 .city-top .loc { right: auto; left: 16px; bottom: 12px; max-width: calc(100% - 136px); font-size: 34px; line-height: 1.05; }
+
+/* Remember on this device */
+.switch { display: flex; gap: 12px; align-items: flex-start; margin-top: 16px; padding: 14px; background: var(--paper); border: 1px solid var(--line); border-radius: 14px; cursor: pointer; }
+.switch input { width: 22px; height: 22px; flex: none; margin: 1px 0 0; accent-color: var(--sage); }
+.switch small { display: block; margin-top: 3px; font-size: 13px; color: var(--ink-soft); }
+.page > .display + .card { margin-top: 20px; }

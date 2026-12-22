@@ -1,5 +1,6 @@
-import { deriveKey, isSealed, KDF_ITERATIONS, newSalt, open, seal, unb64, type Sealed } from "./crypto";
+import { b64, deriveKey, isSealed, KDF_ITERATIONS, newSalt, open, seal, unb64, type Sealed } from "./crypto";
 import { emptyData, type AppData } from "./model";
+import { forgetKey, recallKey, rememberKey } from "./remember";
 import { appData } from "./validate";
 
 const KEY = "waypoint:data:v1";
@@ -10,11 +11,13 @@ type Listener = () => void;
 /**
  * All app data lives in this browser's localStorage. Nothing is uploaded.
  * With a passphrase set, the stored copy is AES-GCM encrypted and the key
- * is held only in memory until the tab closes or the app auto-locks.
+ * is held only in memory until the tab closes or the app auto-locks, unless
+ * the user chooses "Remember on this device" (see remember.ts).
  */
 class Store {
   data: AppData = emptyData();
   locked = false;
+  remembered = false;
   private key: CryptoKey | null = null;
   private salt: Uint8Array | null = null;
   private iter = 0;
@@ -32,7 +35,7 @@ class Store {
     for (const fn of this.listeners) fn();
   }
 
-  load() {
+  async load() {
     const raw = localStorage.getItem(KEY);
     if (!raw) return;
     let parsed: unknown;
@@ -44,8 +47,37 @@ class Store {
     if (isSealed(parsed)) {
       this.locked = true;
       this.data = emptyData();
+      const kept = await recallKey();
+      if (!kept) return;
+      if (kept.salt === parsed.salt) {
+        try {
+          this.data = appData(JSON.parse(await open(parsed, kept.key)));
+          this.key = kept.key;
+          this.salt = unb64(parsed.salt);
+          this.iter = parsed.iter;
+          this.remembered = true;
+          this.locked = false;
+          return;
+        } catch {
+          // Fall through: the kept key no longer fits this data.
+        }
+      }
+      await this.setRemember(false).catch(() => {});
     } else {
       this.data = appData(parsed);
+    }
+  }
+
+  /** Keep the key on this device so the app opens without the passphrase, or forget it. */
+  async setRemember(on: boolean) {
+    if (on && this.key && this.salt) {
+      await rememberKey({ key: this.key, salt: b64(this.salt) });
+      this.remembered = true;
+      clearTimeout(this.idle);
+    } else {
+      this.remembered = false;
+      await forgetKey();
+      this.touch();
     }
   }
 
@@ -70,8 +102,10 @@ class Store {
     return true;
   }
 
-  lock() {
+  /** Locks the app and forgets any remembered key, so the passphrase is needed again. */
+  async lock() {
     if (!this.key) return;
+    if (this.remembered) await this.setRemember(false);
     this.key = null;
     this.data = emptyData();
     this.locked = true;
@@ -79,10 +113,10 @@ class Store {
     this.emit();
   }
 
-  /** Call on user activity; locks after 15 idle minutes when encrypted. */
+  /** Call on user activity; locks after 15 idle minutes when encrypted, unless remembered. */
   touch() {
-    if (!this.key) return;
     clearTimeout(this.idle);
+    if (!this.key || this.remembered) return;
     this.idle = setTimeout(() => this.lock(), AUTO_LOCK_MS);
   }
 
@@ -106,10 +140,13 @@ class Store {
     this.salt = salt;
     this.iter = KDF_ITERATIONS;
     await this.save();
+    // A remembered device keeps working after a passphrase change.
+    if (this.remembered) await this.setRemember(true);
     this.touch();
   }
 
   async removePassphrase() {
+    if (this.remembered) await this.setRemember(false);
     this.key = null;
     this.salt = null;
     clearTimeout(this.idle);
@@ -143,7 +180,9 @@ class Store {
     await this.save();
   }
 
-  wipe() {
+  async wipe() {
+    this.remembered = false;
+    await forgetKey().catch(() => {});
     localStorage.removeItem(KEY);
     for (const k of Object.keys(localStorage)) if (k.startsWith("waypoint:")) localStorage.removeItem(k);
     this.key = null;

@@ -41,7 +41,7 @@ function render() {
     else (html = travelersList(d())), (title = "Travelers");
   } else if (section === "privacy") {
     setNav("privacy");
-    html = privacyPage(store.encrypted, { travelers: d().travelers.length, trips: d().trips.length });
+    html = privacyPage(store.encrypted, store.remembered, { travelers: d().travelers.length, trips: d().trips.length });
     title = "Privacy & data";
   } else {
     setNav("trips");
@@ -88,7 +88,9 @@ document.addEventListener("submit", async (e) => {
   switch (form.id) {
     case "unlock-form": {
       const pass = String(new FormData(form).get("pass") ?? "");
+      const keep = new FormData(form).has("remember");
       const ok = await store.unlock(pass);
+      if (ok && keep) await remember(true);
       unlockError = ok ? "" : "That passphrase didn't work.";
       return render();
     }
@@ -145,8 +147,9 @@ document.addEventListener("submit", async (e) => {
       if (a.length < 10) return flash("Use at least 10 characters.");
       if (a !== b) return flash("The two passphrases don't match.");
       await store.setPassphrase(a);
+      const kept = !fd.has("remember") || (await remember(true));
       render();
-      return flash("Encryption is on.");
+      return kept ? flash("Encryption is on.") : undefined;
     }
   }
 });
@@ -260,7 +263,7 @@ document.addEventListener("click", async (e) => {
       return go("#/trips");
     case "wipe":
       if (!confirm("Erase all Waypoint data in this browser? Download a backup first if you want to keep it. This can't be undone.")) return;
-      store.wipe();
+      await store.wipe();
       unlockError = "";
       return go("#/trips");
   }
@@ -274,6 +277,10 @@ document.addEventListener("change", async (e) => {
       const x = data.trips.find((t) => t.id === id)?.todos.find((x) => x.id === el.dataset.id);
       if (x) x.done = el.checked;
     });
+    return rerender();
+  }
+  if (el.dataset.action === "remember") {
+    if (await remember(el.checked)) flash(el.checked ? "This device will be remembered." : "This device was forgotten.");
     return rerender();
   }
   if (el.dataset.action === "pick-traveler") {
@@ -323,6 +330,17 @@ dlg.addEventListener("click", (e) => {
   if (e.target === dlg) dlg.close();
 });
 
+/** Private windows can refuse storage, so say so instead of failing silently. */
+async function remember(on: boolean): Promise<boolean> {
+  try {
+    await store.setRemember(on);
+    return true;
+  } catch {
+    flash("This browser couldn't change that setting.");
+    return false;
+  }
+}
+
 function flash(msg: string) {
   const n = Object.assign(document.createElement("div"), { className: "toast", textContent: msg, role: "status" });
   document.body.append(n);
@@ -342,6 +360,6 @@ addEventListener("hashchange", () => {
   scrollTo(0, 0);
 });
 
-store.load();
+await store.load();
 if (!location.hash) history.replaceState(null, "", "#/trips");
 render();
