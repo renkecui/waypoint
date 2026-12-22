@@ -1,5 +1,3 @@
-import type { Trip, TripCity } from "./model";
-
 export const esc = (v: unknown): string =>
   String(v ?? "").replace(/[&<>"'`]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;", "`": "&#96;" })[c]!);
 
@@ -82,58 +80,6 @@ export function coverArt(colors: string[], seed = 1): string {
 }
 
 export const seedOf = (id: string) => [...id].reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) % 997, 7);
-
-type Box = { x0: number; y0: number; x1: number; y1: number };
-const overlap = (a: Box, b: Box) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
-
-/** Dotted route map from city coordinates. Cities without coordinates are skipped. */
-export function routeMap(trip: Trip): string {
-  const cs = trip.cities
-    .map((c, i) => ({ ...c, color: cityColor(i), n: i + 1 }))
-    .filter((c): c is TripCity & { lat: number; lon: number; color: string; n: number } => c.lat !== undefined && c.lon !== undefined);
-  if (cs.length < 1) return `<p class="muted">Pick cities from the list to see them on the map.</p>`;
-  const lats = cs.map((c) => c.lat), lons = cs.map((c) => c.lon);
-  const pad = 2.2;
-  let minLat = Math.min(...lats) - pad, maxLat = Math.max(...lats) + pad;
-  let minLon = Math.min(...lons) - pad * 2, maxLon = Math.max(...lons) + pad * 2;
-  if (maxLat - minLat < 6) { const m = (maxLat + minLat) / 2; minLat = m - 3; maxLat = m + 3; }
-  if (maxLon - minLon < 8) { const m = (maxLon + minLon) / 2; minLon = m - 4; maxLon = m + 4; }
-  const k = Math.cos((((minLat + maxLat) / 2) * Math.PI) / 180);
-  const aspect = ((maxLon - minLon) * k) / (maxLat - minLat);
-  // Phones get a narrower drawing, so labels stay readable without sideways scrolling.
-  const phone = typeof innerWidth === "number" && innerWidth <= 720;
-  const W = phone ? 360 : Math.max(520, Math.round(420 * aspect));
-  const H = phone ? Math.round(Math.min(460, Math.max(240, W / aspect))) : 420;
-  const x = (lon: number) => ((lon - minLon) / (maxLon - minLon)) * W;
-  const y = (lat: number) => ((maxLat - lat) / (maxLat - minLat)) * H;
-  const path = cs.map((c, i) => `${i ? "L" : "M"}${x(c.lon).toFixed(1)} ${y(c.lat).toFixed(1)}`).join(" ");
-  const chips = cs.slice(1).map((c, i) => {
-    const p = cs[i]!;
-    const mx = (x(p.lon) + x(c.lon)) / 2, my = (y(p.lat) + y(c.lat)) / 2;
-    if (Math.hypot(x(p.lon) - x(c.lon), y(p.lat) - y(c.lat)) < 110) return "";
-    return `<g transform="translate(${mx.toFixed(1)} ${my.toFixed(1)})"><rect x="-32" y="-10" width="64" height="20" rx="10" fill="var(--card)" stroke="var(--line)"/><text text-anchor="middle" y="4" font-size="11" fill="var(--ink-soft)">${fmtNum(km(p, c))} km</text></g>`;
-  });
-  const placed: Box[] = cs.map((c) => ({ x0: x(c.lon) - 11, y0: y(c.lat) - 11, x1: x(c.lon) + 11, y1: y(c.lat) + 11 }));
-  const labels = cs.map((c) => {
-    const cx = x(c.lon), cy = y(c.lat);
-    const w = Math.max(c.name.length + 3, (c.local?.length ?? 0) * 2 + 5) * 8.5;
-    const spots: [number, number, "start" | "end"][] = [[16, -6, "start"], [-16, -6, "end"], [16, -30, "start"], [-16, -30, "end"], [16, 22, "start"], [-16, 22, "end"]];
-    let best = spots[0]!;
-    for (const s of spots) {
-      const x0 = s[2] === "start" ? cx + s[0] : cx + s[0] - w;
-      const box = { x0, y0: cy + s[1] - 14, x1: x0 + w, y1: cy + s[1] + 18 };
-      if (box.x0 >= 0 && box.x1 <= W && !placed.some((b) => overlap(b, box))) { best = s; placed.push(box); break; }
-    }
-    const [dx, dy, a] = best;
-    return `<g><circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="9" fill="var(--card)" stroke="${c.color}" stroke-width="4"/><text x="${(cx + dx).toFixed(1)}" y="${(cy + dy).toFixed(1)}" text-anchor="${a}" class="map-l" fill="${c.color}">${c.n}. ${esc(c.name)}</text><text x="${(cx + dx).toFixed(1)}" y="${(cy + dy + 15).toFixed(1)}" text-anchor="${a}" font-size="12" fill="var(--ink-soft)">${c.local ? esc(c.local) + " · " : ""}${c.nights}n</text></g>`;
-  });
-  return `<svg class="map" viewBox="0 0 ${W} ${H}" role="img" aria-label="Route map">
-    <defs><pattern id="dots" width="9" height="9" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.2" fill="var(--sand)"/></pattern></defs>
-    <rect width="${W}" height="${H}" fill="url(#dots)" opacity=".7"/>
-    <path d="${path}" fill="none" stroke="var(--terra)" stroke-width="2.5" stroke-dasharray="2 7" stroke-linecap="round"/>
-    ${chips.join("")}${labels.join("")}
-  </svg>`;
-}
 
 export function download(name: string, text: string) {
   const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));

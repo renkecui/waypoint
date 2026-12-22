@@ -1,7 +1,9 @@
 import { AIRPORTS, CITIES, findCity } from "../data/places";
 import { programById } from "../data/programs";
 import type { AppData, FlightOption, Traveler, Trip, TripCity } from "../model";
-import { addDays, cityColor, coverArt, days, esc, fmtDate, fmtK, fmtNum, fmtRange, routeMap, seedOf, uid, weekdays, today } from "../ui";
+import { addDays, cityColor, coverArt, days, esc, fmtDate, fmtK, fmtNum, fmtRange, seedOf, uid, weekdays, today } from "../ui";
+import { landmarkArt, landmarkFor } from "../landmarks";
+import { routeMap } from "../map";
 import { trip as cleanTrip } from "../validate";
 import { avatar } from "./travelers";
 
@@ -212,7 +214,7 @@ function overview(t: Trip): string {
   <div class="cities">${stays
     .map(
       ({ c, a, b }, i) => `<article class="city" style="--c:${cityColor(i)}">
-      <div class="city-top"><span class="num">${String(i + 1).padStart(2, "0")}</span><span class="loc">${esc(c.local ?? c.name)}</span></div>
+      <div class="city-top"><span class="num">${String(i + 1).padStart(2, "0")}</span><span class="loc">${esc(c.local ?? c.name)}</span><svg class="lm" viewBox="-2 -6 52 54" aria-hidden="true">${landmarkArt(landmarkFor(c.name, c.lat ?? 0))}</svg></div>
       <div class="city-in">
         <p class="kicker">${a ? `${fmtDate(a)} – ${fmtDate(b)} · ` : ""}${c.nights} night${c.nights === 1 ? "" : "s"}</p>
         <h3>${esc(c.name)}</h3>
