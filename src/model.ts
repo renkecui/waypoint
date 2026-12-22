@@ -58,6 +58,8 @@ export interface Trip {
   endDate: string;
   /** Used when only a duration is known (no dates yet). */
   durationDays?: number;
+  /** Days from startDate to reaching the first city: 1 for an overnight flight. */
+  arriveOffsetDays: number;
   flexibleDates: boolean;
   cities: TripCity[];
   travelers: TripTraveler[];

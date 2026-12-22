@@ -43,6 +43,7 @@ export function sampleData(): AppData {
         title: "East Asia (sample)",
         startDate: "2027-04-09",
         endDate: "2027-04-24",
+        arriveOffsetDays: 1,
         flexibleDates: false,
         cities: [
           city("Seoul", 4, "Settle in, shopping, a tourist day"),

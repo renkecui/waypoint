@@ -351,3 +351,5 @@ dialog#dlg::backdrop { background: rgba(30, 50, 70, .5); backdrop-filter: blur(2
 .banner { max-width: 1132px; margin: 16px auto 0; padding: 10px 16px; border-radius: 14px; background: #f8e4df; color: #7a2a22; font-size: 14px; font-weight: 600; }
 .banner a { color: inherit; }
 @media (max-width: 1180px) { .banner { margin: 16px 24px 0; } }
+
+[hidden] { display: none !important; }

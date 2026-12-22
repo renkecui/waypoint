@@ -81,6 +81,7 @@ export const trip = (t: Record<string, unknown>): Trip => {
     startDate: date(t.startDate),
     endDate: date(t.endDate),
     durationDays: optNum(t.durationDays, 1, 365),
+    arriveOffsetDays: Math.round(num(t.arriveOffsetDays, 0, 3)),
     flexibleDates: t.flexibleDates === true,
     cities: arr(t.cities, city, 60),
     travelers: arr(t.travelers, tripTraveler, 30),

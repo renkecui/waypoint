@@ -79,8 +79,9 @@ export function tripForm(d: AppData, t?: Trip): string {
           <label><input type="radio" name="mode" value="duration" ${mode === "duration" ? "checked" : ""}> Just a length</label>
         </fieldset>
         <div class="grid3" data-mode="dates" ${mode === "duration" ? "hidden" : ""}>
-          <label><span>Start</span><input type="date" name="startDate" value="${esc(t?.startDate ?? "")}"></label>
+          <label><span>Leave home</span><input type="date" name="startDate" value="${esc(t?.startDate ?? "")}"></label>
           <label><span>End</span><input type="date" name="endDate" value="${esc(t?.endDate ?? "")}"></label>
+          <label><span>Reach the first city</span><select name="arriveOffsetDays">${["Same day", "Next day (overnight)", "2 days later", "3 days later"].map((l, i) => `<option value="${i}" ${(t?.arriveOffsetDays ?? 0) === i ? "selected" : ""}>${l}</option>`).join("")}</select></label>
           <label class="check"><input type="checkbox" name="flexibleDates" ${t?.flexibleDates ? "checked" : ""}> Dates are flexible</label>
         </div>
         <div class="grid3" data-mode="duration" ${mode === "dates" ? "hidden" : ""}>
@@ -145,6 +146,7 @@ export function readTripForm(form: HTMLFormElement, existing?: Trip): Trip {
     startDate: byDates ? s("startDate") : "",
     endDate: byDates ? s("endDate") : "",
     durationDays: byDates ? undefined : s("durationDays"),
+    arriveOffsetDays: byDates ? s("arriveOffsetDays") : 0,
     flexibleDates: byDates && fd.get("flexibleDates") === "on",
     cities,
     travelers,
@@ -186,20 +188,25 @@ export function tripPage(d: AppData, t: Trip, tab: TripTab): string {
   }</section>`;
 }
 
-function overview(t: Trip): string {
-  let cursor = t.startDate;
-  const stays = t.cities.map((c) => {
+/** Arrival and departure dates per city, starting when the first city is reached. */
+export function cityStays(t: Trip): { c: TripCity; a: string; b: string }[] {
+  let cursor = t.startDate ? addDays(t.startDate, t.arriveOffsetDays) : "";
+  return t.cities.map((c) => {
     const a = cursor, b = cursor ? addDays(cursor, c.nights) : "";
     cursor = b;
     return { c, a, b };
   });
+}
+
+function overview(t: Trip): string {
+  const stays = cityStays(t);
   if (!t.cities.length) return `<div class="empty card"><h2>No cities yet</h2><a class="btn" href="#/trips/${esc(t.id)}/edit">Add destinations</a></div>`;
   return `<div class="ov">
     <div class="card"><p class="kicker">Route</p>${routeMap(t)}</div>
     <div class="card">
       <p class="kicker">Nights</p>
       <div class="tl">${t.cities.map((c, i) => `<div style="--c:${cityColor(i)};flex:${Math.max(c.nights, 0.6)}"><b>${esc(c.name)}</b><small>${c.nights}n</small></div>`).join("")}</div>
-      <p class="muted small" style="margin-top:14px">${t.cities.reduce((n, c) => n + c.nights, 0)} nights${t.startDate ? ` · ${days(t.startDate, t.endDate) - 1} nights between the dates` : ""}</p>
+      <p class="muted small" style="margin-top:14px">${t.cities.reduce((n, c) => n + c.nights, 0)} nights${t.startDate && t.endDate ? ` planned · ${days(t.startDate, t.endDate) - 1 - t.arriveOffsetDays} available from ${fmtDate(addDays(t.startDate, t.arriveOffsetDays))}` : ""}</p>
     </div>
   </div>
   <div class="cities">${stays
