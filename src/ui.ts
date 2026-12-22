@@ -99,7 +99,11 @@ export function routeMap(trip: Trip): string {
   if (maxLat - minLat < 6) { const m = (maxLat + minLat) / 2; minLat = m - 3; maxLat = m + 3; }
   if (maxLon - minLon < 8) { const m = (maxLon + minLon) / 2; minLon = m - 4; maxLon = m + 4; }
   const k = Math.cos((((minLat + maxLat) / 2) * Math.PI) / 180);
-  const H = 420, W = Math.max(520, Math.round((H * (maxLon - minLon) * k) / (maxLat - minLat)));
+  const aspect = ((maxLon - minLon) * k) / (maxLat - minLat);
+  // Phones get a narrower drawing, so labels stay readable without sideways scrolling.
+  const phone = typeof innerWidth === "number" && innerWidth <= 720;
+  const W = phone ? 360 : Math.max(520, Math.round(420 * aspect));
+  const H = phone ? Math.round(Math.min(460, Math.max(240, W / aspect))) : 420;
   const x = (lon: number) => ((lon - minLon) / (maxLon - minLon)) * W;
   const y = (lat: number) => ((maxLat - lat) / (maxLat - minLat)) * H;
   const path = cs.map((c, i) => `${i ? "L" : "M"}${x(c.lon).toFixed(1)} ${y(c.lat).toFixed(1)}`).join(" ");
@@ -118,7 +122,7 @@ export function routeMap(trip: Trip): string {
     for (const s of spots) {
       const x0 = s[2] === "start" ? cx + s[0] : cx + s[0] - w;
       const box = { x0, y0: cy + s[1] - 14, x1: x0 + w, y1: cy + s[1] + 18 };
-      if (!placed.some((b) => overlap(b, box))) { best = s; placed.push(box); break; }
+      if (box.x0 >= 0 && box.x1 <= W && !placed.some((b) => overlap(b, box))) { best = s; placed.push(box); break; }
     }
     const [dx, dy, a] = best;
     return `<g><circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="9" fill="var(--card)" stroke="${c.color}" stroke-width="4"/><text x="${(cx + dx).toFixed(1)}" y="${(cy + dy).toFixed(1)}" text-anchor="${a}" class="map-l" fill="${c.color}">${c.n}. ${esc(c.name)}</text><text x="${(cx + dx).toFixed(1)}" y="${(cy + dy + 15).toFixed(1)}" text-anchor="${a}" font-size="12" fill="var(--ink-soft)">${c.local ? esc(c.local) + " · " : ""}${c.nights}n</text></g>`;

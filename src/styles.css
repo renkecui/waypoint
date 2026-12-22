@@ -103,7 +103,7 @@ code { font-size: .9em; background: var(--paper-2); padding: 1px 6px; border-rad
 
 /* Overview */
 .ov { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 20px; }
-@media (max-width: 900px) { .ov { grid-template-columns: 1fr; } }
+@media (max-width: 900px) { .ov { grid-template-columns: minmax(0, 1fr); } }
 .map { overflow: visible; width: 100%; height: auto; display: block; margin: 10px auto 0; }
 .map-l { font: 800 15px var(--sans); }
 .tl { display: flex; gap: 4px; margin-top: 12px; border-radius: 14px; overflow: hidden; }
@@ -193,7 +193,7 @@ dialog#fd::backdrop { background: rgba(30, 50, 70, .5); backdrop-filter: blur(2p
 
 /* Points & PTO */
 .pts { display: grid; grid-template-columns: minmax(0, 360px) minmax(0, 1fr); gap: 20px; }
-@media (max-width: 860px) { .pts { grid-template-columns: 1fr; } }
+@media (max-width: 860px) { .pts { grid-template-columns: minmax(0, 1fr); } }
 .wallet { background: var(--ink); color: var(--card); border-color: var(--ink); }
 .wallet .row span { color: color-mix(in srgb, var(--card) 70%, transparent); }
 .wallet .kicker { color: var(--sand); }
@@ -353,3 +353,65 @@ dialog#dlg::backdrop { background: rgba(30, 50, 70, .5); backdrop-filter: blur(2
 @media (max-width: 1180px) { .banner { margin: 16px 24px 0; } }
 
 [hidden] { display: none !important; }
+
+/* ---------- Phones: vertical scrolling only ---------- */
+html, body { overflow-x: clip; overscroll-behavior-x: none; }
+body { overflow-wrap: break-word; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+.pre, .todo li label span { overflow-wrap: anywhere; min-width: 0; }
+
+@media (max-width: 720px) {
+  .wrap, .hero-in { padding-left: 16px; padding-right: 16px; }
+  .page { padding: 28px 16px 64px; }
+  .card { padding: 18px 16px; }
+  .banner { margin: 12px 16px; }
+
+  /* iOS zooms into fields under 16px, which makes the page pan sideways. */
+  .form input:not([type="radio"]):not([type="checkbox"]), .form select, .form textarea, .inline-form input { font-size: 16px; }
+
+  /* Header */
+  .top .wrap { height: 56px; gap: 8px; }
+  .logo { font-size: 19px; gap: 8px; min-width: 0; }
+  .logo svg { width: 26px; height: 20px; flex: none; }
+  .topnav { gap: 0; flex: none; }
+  .topnav a { padding: 7px 11px; font-size: 14px; }
+
+  /* Trip tabs: all five fit, no sideways scrolling */
+  .subtabs { top: 56px; }
+  .subtabs .wrap { display: grid; grid-template-columns: repeat(5, auto); justify-content: space-between; gap: 0; overflow: visible; padding: 8px 6px; }
+  .subtabs a { padding: 9px clamp(3px, 2.2vw, 12px); font-size: clamp(11.5px, 3.5vw, 15px); text-align: center; }
+  .tab-body { padding-top: 20px; }
+
+  .trip-hero, .hero-in { min-height: 400px; }
+  .hero-top { gap: 14px; letter-spacing: .08em; }
+
+  /* Nights: a list instead of a wide bar */
+  .tl { flex-direction: column; gap: 3px; }
+  .tl div { flex: none !important; min-width: 0; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 9px 14px; }
+  .tl b { font-size: 14px; }
+
+  /* Forms */
+  .arow.city-row { grid-template-columns: minmax(0, 1fr) 84px; }
+  #tt-rows .arow, .arow { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .city-row > label:nth-of-type(3), #tt-rows .arow > label:first-of-type { grid-column: 1 / -1; }
+  .icon { width: 40px; height: 40px; }
+
+  /* Points accounts: the link sits under the name */
+  .acct { grid-template-columns: auto minmax(0, 1fr) auto; row-gap: 2px; }
+  .acct > :nth-child(4) { grid-column: 2 / -1; justify-self: start; }
+
+  .av.s-xxl { width: 84px; height: 84px; font-size: 36px; margin-left: 10px; }
+  .profile-h { gap: 22px; }
+  .fd-h { padding: 18px 18px 14px; }
+  .fd-b { padding: 14px 18px 20px; }
+  .kv dd { min-width: 0; overflow-wrap: anywhere; }
+  .toast { width: max-content; max-width: calc(100vw - 32px); }
+}
+
+/* Touch screens in any orientation: 16px fields stop iOS zooming in. */
+@media (pointer: coarse), (max-width: 720px) {
+  .form input:not([type="radio"]):not([type="checkbox"]), .form select, .form textarea, .inline-form input, #notes-form textarea { font-size: 16px; }
+}
+
+#notes-form { display: grid; gap: 14px; justify-items: start; }
+#notes-form textarea { width: 100%; min-width: 0; min-height: 50vh; resize: vertical; font: 400 15px/1.55 var(--sans); color: var(--ink); background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+@media (pointer: coarse), (max-width: 720px) { #notes-form textarea { font-size: 16px; } }
