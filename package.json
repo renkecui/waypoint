@@ -3,12 +3,13 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "A private, in-browser trip planner: traveler profiles, points, trips and flights.",
+  "description": "A private trip planner: traveler profiles, points, trips and flights.",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
+    "emulators": "npx -y firebase-tools@13 emulators:start --project demo-waypoint",
     "test": "vitest run"
   },
   "devDependencies": {

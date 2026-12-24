@@ -1,6 +1,7 @@
 # Waypoint
 
-A private trip planner that runs entirely in your browser. Hosted on GitHub Pages.
+A private trip planner. Log in on any device and see the same trips. Hosted on GitHub Pages,
+with accounts and storage on Firebase's free plan.
 
 - **Travelers:** profiles with home airport, PTO cap and points balances for airline,
   hotel and credit card programs.
@@ -12,28 +13,31 @@ A private trip planner that runs entirely in your browser. Hosted on GitHub Page
 
 ## Privacy and security
 
-The site is public, but your data is not:
+The site is public, but trips are not:
 
-- Everything is stored in **your browser's local storage**. There is no server and no
-  database, and the page's Content Security Policy blocks all network requests
-  (`connect-src 'none'`). Nothing you enter leaves your device.
-- **Optional encryption:** set a passphrase on the Data page and the stored copy is
-  encrypted with AES-256-GCM (key from PBKDF2-SHA-256, 600,000 rounds). The key is kept
-  in memory only, and the app locks after 15 idle minutes. "Remember on this device" is an opt-in that
-  keeps a non-extractable key in IndexedDB (never the passphrase, never a cookie). A forgotten passphrase can't
-  be recovered.
-- **No passwords.** "Connecting" an airline or hotel account means keeping its balance
-  and an optional member number (shown masked), plus a link to the program's own site.
-  Waypoint never asks for or stores account passwords.
-- **No tracking:** no analytics, cookies, third-party scripts or web fonts.
-- **Backups:** download a backup file (encrypted when a passphrase is set) to move data
-  between devices.
-- Everything loaded from storage or a backup file is validated and length-limited, and
-  all text is HTML-escaped when shown.
+- Each account's data is one Firestore document. `firestore.rules` lets only that account
+  read or change it. The owner of the Firebase project can still see stored data.
+- Login goes straight to Firebase. The password isn't kept. Each device stays logged in
+  with a token in local storage until you log out.
+- The browser keeps a copy of your data while you're logged in, so edits made offline are
+  saved later. Logging out removes it. Browser storage is shared by every page on the same
+  origin (on GitHub Pages, all of the owner's project sites).
+- If two devices edit at once, changes to different trips are both kept. For the same trip,
+  the last one to save wins.
+- The Content Security Policy allows network requests only to Firebase. No analytics,
+  cookies, third-party scripts or web fonts.
+- Waypoint never asks for airline, hotel or bank passwords.
+- Loaded data is validated and length-limited, and all text is HTML-escaped when shown.
 - The repo contains only code and made-up sample data.
 
-Browser storage is shared by every page on the same origin. On GitHub Pages that's
-`<user>.github.io`, which all of the owner's project sites share, so turn on encryption.
+## Set up Firebase
+
+1. Create a Firebase project with a Firestore database, and turn on email/password login.
+2. Publish the rules: `npx firebase-tools deploy --only firestore:rules --project <id>`
+3. Register a web app and put its project ID and API key in `src/config.ts`. Both are public
+   values; the rules are what protect the data.
+4. To stop strangers signing up, turn off new sign-ups in the Firebase console once everyone
+   has an account.
 
 ## Develop
 
@@ -41,6 +45,8 @@ Browser storage is shared by every page on the same origin. On GitHub Pages that
 npm install
 npm run dev      # http://localhost:5173
 npm test
+npm run emulators              # local Firebase (needs Java), then:
+VITE_EMULATOR=1 npm run dev    # use it instead of the real one
 npm run build    # outputs dist/
 ```
 
@@ -52,9 +58,12 @@ Pushing to `main` runs `.github/workflows/deploy.yml`, which tests, builds and p
 | Path | What |
 | --- | --- |
 | `src/main.ts` | Router and event handling |
-| `src/store.ts` | Local storage, encryption, backups |
-| `src/crypto.ts` | AES-GCM and PBKDF2 helpers (Web Crypto) |
+| `src/store.ts` | Data, login state, sync, backups |
+| `src/cloud.ts` | Firebase login and storage calls |
+| `src/merge.ts` | Combines edits from two devices |
+| `firestore.rules` | Who can read and write what |
+| `src/crypto.ts` | Opens older encrypted data and backups |
 | `src/validate.ts` | Cleans every piece of loaded data |
-| `src/views/` | Trips, travelers and privacy screens |
+| `src/views/` | Trips, travelers, login and account screens |
 | `src/data/` | Loyalty programs, offline city and airport lists, sample data |
 | `vite.config.ts` | Build config and the Content Security Policy |

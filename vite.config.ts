@@ -2,8 +2,8 @@ import { defineConfig, type Plugin } from "vite";
 
 /**
  * Content Security Policy for the built site. GitHub Pages can't send headers,
- * so it goes in a meta tag. The app makes no network requests: everything stays
- * in the browser. (Added at build time only, so the dev server's live reload works.)
+ * so it goes in a meta tag. The app may only talk to Firebase, for login and
+ * the user's own data. (Added at build time only, so the dev server's live reload works.)
  */
 const CSP = [
   "default-src 'none'",
@@ -11,7 +11,7 @@ const CSP = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data:",
   "font-src 'self'",
-  "connect-src 'none'",
+  "connect-src https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com",
   "manifest-src 'self'",
   "base-uri 'none'",
   "form-action 'none'",

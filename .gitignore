@@ -4,3 +4,5 @@ dist/
 .env.*
 .DS_Store
 *.waypoint.json
+*-debug.log
+.firebase/

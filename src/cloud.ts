@@ -1,0 +1,115 @@
+import { API_KEY, EMULATOR, PROJECT_ID } from "./config";
+
+// Talks to Firebase over its REST API, so no third-party script runs on the page.
+
+const project = EMULATOR ? "demo-waypoint" : PROJECT_ID;
+const key = EMULATOR ? "demo" : API_KEY;
+const AUTH = `${EMULATOR ? "http://127.0.0.1:9099/" : "https://"}identitytoolkit.googleapis.com/v1/accounts`;
+const TOKEN = `${EMULATOR ? "http://127.0.0.1:9099/" : "https://"}securetoken.googleapis.com/v1/token`;
+const DOCS = `${EMULATOR ? "http://127.0.0.1:8080" : "https://firestore.googleapis.com"}/v1/projects/${project}/databases/(default)/documents`;
+
+export interface Session {
+  uid: string;
+  email: string;
+  refresh: string;
+}
+export interface Remote {
+  json: string;
+  version: string;
+}
+
+/** `code` is Firebase's error name, or "NETWORK" when the request didn't get through. */
+export class CloudError extends Error {
+  constructor(readonly code: string, readonly status = 0) {
+    super(code);
+  }
+}
+
+async function call(url: string, init: RequestInit): Promise<Record<string, any>> {
+  let res: Response;
+  try {
+    res = await fetch(url, { ...init, cache: "no-store", credentials: "omit" });
+  } catch {
+    throw new CloudError("NETWORK");
+  }
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const e = body?.error ?? {};
+    // Auth puts the name in `message` ("WEAK_PASSWORD : ..."), Firestore in `status`.
+    throw new CloudError(String(e.status && url.startsWith(DOCS) ? e.status : e.message ?? "UNKNOWN").split(" ")[0]!, res.status);
+  }
+  return body;
+}
+
+const post = (method: string, body: object) =>
+  call(`${AUTH}:${method}?key=${key}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
+let idToken = "";
+let expires = 0;
+
+function keep(token: string, seconds: unknown) {
+  idToken = token;
+  expires = Date.now() + (Number(seconds) - 60) * 1000;
+}
+export function dropToken() {
+  idToken = "";
+  expires = 0;
+}
+
+async function enter(method: "signInWithPassword" | "signUp", email: string, password: string): Promise<Session> {
+  const r = await post(method, { email, password, returnSecureToken: true });
+  keep(r.idToken, r.expiresIn);
+  return { uid: r.localId, email: r.email, refresh: r.refreshToken };
+}
+export const logIn = (email: string, password: string) => enter("signInWithPassword", email, password);
+export const signUp = (email: string, password: string) => enter("signUp", email, password);
+export const sendReset = (email: string) => post("sendOobCode", { requestType: "PASSWORD_RESET", email });
+
+async function token(s: Session): Promise<string> {
+  if (idToken && Date.now() < expires) return idToken;
+  const r = await call(`${TOKEN}?key=${key}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: s.refresh }).toString(),
+  });
+  keep(r.id_token, r.expires_in);
+  s.refresh = r.refresh_token;
+  return idToken;
+}
+
+/** True when the saved login no longer works and the user has to log in again. */
+export const loginExpired = (e: unknown) =>
+  e instanceof CloudError && ["TOKEN_EXPIRED", "INVALID_REFRESH_TOKEN", "USER_DISABLED", "USER_NOT_FOUND", "UNAUTHENTICATED"].includes(e.code);
+
+/** True when another device saved first. */
+export const isConflict = (e: unknown) =>
+  e instanceof CloudError && ["FAILED_PRECONDITION", "ALREADY_EXISTS", "NOT_FOUND", "ABORTED"].includes(e.code);
+
+const docUrl = (s: Session) => `${DOCS}/users/${encodeURIComponent(s.uid)}`;
+
+export async function read(s: Session): Promise<Remote | null> {
+  const headers = { Authorization: `Bearer ${await token(s)}` };
+  try {
+    const r = await call(docUrl(s), { headers });
+    return { json: r.fields?.json?.stringValue ?? "{}", version: r.updateTime };
+  } catch (e) {
+    if (e instanceof CloudError && e.status === 404) return null;
+    throw e;
+  }
+}
+
+/** Saves only if the stored copy is still `version` (null: only if there is none yet). */
+export async function write(s: Session, json: string, version: string | null): Promise<string> {
+  const headers = { Authorization: `Bearer ${await token(s)}`, "Content-Type": "application/json" };
+  const name = `projects/${project}/databases/(default)/documents/users/${s.uid}`;
+  const update = { update: { name, fields: { json: { stringValue: json } } }, currentDocument: version ? { updateTime: version } : { exists: false } };
+  const r = await call(`${DOCS}:commit`, { method: "POST", headers, body: JSON.stringify({ writes: [update] }) });
+  return r.writeResults[0].updateTime;
+}
+
+/** Deletes the login first: Firebase refuses that when the login is old, and then nothing is lost. */
+export async function deleteAccount(s: Session) {
+  const t = await token(s);
+  await post("delete", { idToken: t });
+  await call(docUrl(s), { method: "DELETE", headers: { Authorization: `Bearer ${t}` } });
+}

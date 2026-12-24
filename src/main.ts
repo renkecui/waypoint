@@ -1,14 +1,16 @@
 import "./styles.css";
+import { CloudError, sendReset } from "./cloud";
+import { configured } from "./config";
 import { sampleData } from "./data/sample";
 import { store } from "./store";
 import { download, $, uid } from "./ui";
-import { privacyPage, unlockScreen } from "./views/privacy";
+import { accountPage, loginPage, STATUS, type LoginMode } from "./views/account";
 import { accountRowHtml, readTravelerForm, travelerForm, travelerProfile, travelersList } from "./views/travelers";
 import { cityRowHtml, flightDetail, flightForm, readFlightForm, readTripForm, travelerRowHtml, TRIP_TABS, tripForm, tripPage, tripsList, type TripTab } from "./views/trips";
 
 const app = $("#app");
 const dlg = $<HTMLDialogElement>("#dlg");
-let unlockError = "";
+let login: { mode: LoginMode; message?: string; email?: string } = { mode: "login" };
 
 const route = () => location.hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent);
 const go = (h: string) => (location.hash === h ? render() : (location.hash = h));
@@ -25,10 +27,17 @@ function setNav(section: string) {
 
 function render() {
   const [section = "trips", id, sub] = route();
-  if (store.locked) {
+  document.body.classList.toggle("logged-out", !store.user);
+  if (!store.user) {
     setNav("");
-    app.innerHTML = unlockScreen(unlockError);
-    document.title = "Locked · Waypoint";
+    app.innerHTML = configured ? loginPage(login.mode, login.message, login.email) : `<p class="loading">Accounts aren't set up yet.</p>`;
+    document.title = "Log in · Waypoint";
+    return;
+  }
+  if (!store.ready) {
+    app.innerHTML = store.status === "offline" || store.status === "error"
+      ? `<section class="page narrow center"><div class="card lock-card"><p>Couldn't load your trips.</p><button class="btn" data-action="retry">Try again</button></div></section>`
+      : `<p class="loading">Loading your trips…</p>`;
     return;
   }
   let html = "", title = "Trips";
@@ -39,10 +48,10 @@ function render() {
     else if (p && sub === "edit") (html = travelerForm(p)), (title = `Edit ${p.name}`);
     else if (p) (html = travelerProfile(d(), p)), (title = p.name);
     else (html = travelersList(d())), (title = "Travelers");
-  } else if (section === "privacy") {
-    setNav("privacy");
-    html = privacyPage(store.encrypted, store.remembered, { travelers: d().travelers.length, trips: d().trips.length });
-    title = "Privacy & data";
+  } else if (section === "account") {
+    setNav("account");
+    html = accountPage(store.user.email, STATUS[store.status], { travelers: d().travelers.length, trips: d().trips.length });
+    title = "Account";
   } else {
     setNav("trips");
     const t = tripOf(id);
@@ -54,9 +63,9 @@ function render() {
       title = t.title;
     } else html = tripsList(d());
   }
-  const warn = !store.encrypted && (d().travelers.length || d().trips.length) && section !== "privacy"
-    ? `<div class="banner" role="note">🔓 Your data is saved unencrypted in this browser. <a href="#/privacy">Turn on encryption</a></div>` : "";
-  app.innerHTML = warn + html;
+  const old = store.oldData()
+    ? `<div class="banner" role="note"><span>This browser has trips from before you had an account.</span> <button class="btn" data-action="add-old">Add to my account</button> <button class="btn ghost" data-action="drop-old">Delete them</button></div>` : "";
+  app.innerHTML = old + html;
   document.title = `${title} · Waypoint`;
   updateNightsSum();
 }
@@ -86,12 +95,22 @@ document.addEventListener("submit", async (e) => {
   e.preventDefault();
   const [, id] = route();
   switch (form.id) {
-    case "unlock-form": {
-      const pass = String(new FormData(form).get("pass") ?? "");
-      const keep = new FormData(form).has("remember");
-      const ok = await store.unlock(pass);
-      if (ok && keep) await remember(true);
-      unlockError = ok ? "" : "That passphrase didn't work.";
+    case "login-form": {
+      const fd = new FormData(form), mode = form.dataset.login as LoginMode;
+      const email = String(fd.get("email") ?? "").trim();
+      const btn = form.querySelector("button")!;
+      btn.disabled = true;
+      try {
+        if (mode === "reset") {
+          await sendReset(email);
+          login = { mode: "login", email, message: "If that email has an account, a reset link is on its way." };
+        } else {
+          await store.logIn(email, String(fd.get("password") ?? ""), mode === "create");
+          login = { mode: "login" };
+        }
+      } catch (err) {
+        login = { mode, email, message: loginError(err) };
+      }
       return render();
     }
     case "traveler-form": {
@@ -140,16 +159,6 @@ document.addEventListener("submit", async (e) => {
         if (t) t.notes = notes;
       });
       return flash("Notes saved");
-    }
-    case "pass-form": {
-      const fd = new FormData(form);
-      const a = String(fd.get("pass") ?? ""), b = String(fd.get("pass2") ?? "");
-      if (a.length < 10) return flash("Use at least 10 characters.");
-      if (a !== b) return flash("The two passphrases don't match.");
-      await store.setPassphrase(a);
-      const kept = !fd.has("remember") || (await remember(true));
-      render();
-      return kept ? flash("Encryption is on.") : undefined;
     }
   }
 });
@@ -241,16 +250,42 @@ document.addEventListener("click", async (e) => {
         if (trip) trip.todos = trip.todos.filter((x) => x.id !== el.dataset.id);
       });
       return rerender();
-    case "lock-now":
-      return store.lock();
-    case "remove-pass":
-      if (!confirm("Turn off encryption? Your data will be saved unencrypted in this browser.")) return;
-      await store.removePassphrase();
+    case "login-mode":
+      login = { mode: el.dataset.modeTo as LoginMode, email: document.querySelector<HTMLInputElement>('#login-form [name="email"]')?.value };
+      return render();
+    case "retry":
+      store.status = "synced";
       render();
-      return flash("Encryption is off.");
+      await store.sync();
+      return render();
+    case "log-out":
+      if (store.unsaved) await store.sync();
+      if (store.unsaved && !confirm("Some changes haven't been saved to your account yet and would be lost. Log out anyway?")) return;
+      history.replaceState(null, "", "#/trips");
+      return store.logOut();
+    case "delete-account":
+      if (!confirm("Delete your account and all its trips, on every device? Download a backup first if you want to keep them. This can't be undone.")) return;
+      try {
+        await store.deleteAccount();
+      } catch (err) {
+        flash((err as CloudError).code === "CREDENTIAL_TOO_OLD_LOGIN_AGAIN" ? "Log out and back in, then try again." : "Couldn't delete the account. Try again.");
+      }
+      return;
+    case "add-old": {
+      const text = store.oldData();
+      if (!text || !(await addBackup(text, "These trips are encrypted. Enter the passphrase you used before:"))) return;
+      await store.sync();
+      // Only clear the old copy once the account has it.
+      if (!store.unsaved) store.removeOldData();
+      return render();
+    }
+    case "drop-old":
+      if (!confirm("Delete the older trips saved in this browser? This can't be undone.")) return;
+      store.removeOldData();
+      return render();
     case "export": {
       const stamp = new Date().toISOString().slice(0, 10);
-      download(`waypoint-backup-${stamp}${store.encrypted ? "-encrypted" : ""}.waypoint.json`, await store.exportText());
+      download(`waypoint-backup-${stamp}.waypoint.json`, store.exportText());
       return;
     }
     case "load-sample":
@@ -260,11 +295,6 @@ document.addEventListener("click", async (e) => {
         data.travelers.push(...s.travelers);
         data.trips.unshift(...s.trips);
       });
-      return go("#/trips");
-    case "wipe":
-      if (!confirm("Erase all Waypoint data in this browser? Download a backup first if you want to keep it. This can't be undone.")) return;
-      await store.wipe();
-      unlockError = "";
       return go("#/trips");
   }
 });
@@ -279,10 +309,6 @@ document.addEventListener("change", async (e) => {
     });
     return rerender();
   }
-  if (el.dataset.action === "remember") {
-    if (await remember(el.checked)) flash(el.checked ? "This device will be remembered." : "This device was forgotten.");
-    return rerender();
-  }
   if (el.dataset.action === "pick-traveler") {
     const home = (el as unknown as HTMLSelectElement).selectedOptions[0]?.dataset.home ?? "";
     const row = el.closest("[data-row]");
@@ -294,23 +320,7 @@ document.addEventListener("change", async (e) => {
   if (el.dataset.action === "import" && el.files?.[0]) {
     const text = await el.files[0].text();
     el.value = "";
-    try {
-      let data;
-      try {
-        data = await store.parseBackup(text);
-      } catch (err) {
-        if ((err as Error).message !== "NEEDS_PASSPHRASE") throw err;
-        const pass = prompt("This backup is encrypted. Enter its passphrase:");
-        if (!pass) return;
-        data = await store.parseBackup(text, pass);
-      }
-      if (!confirm(`Replace the data in this browser with the backup (${data.travelers.length} travelers, ${data.trips.length} trips)?`)) return;
-      await store.replace(data);
-      flash("Backup imported.");
-      return go("#/trips");
-    } catch (err) {
-      return flash((err as Error).message.startsWith("Unexpected") ? "That file isn't a Waypoint backup." : (err as Error).message);
-    }
+    if (await addBackup(text, "This backup is encrypted. Enter its passphrase:")) go("#/trips");
   }
 });
 
@@ -330,14 +340,50 @@ dlg.addEventListener("click", (e) => {
   if (e.target === dlg) dlg.close();
 });
 
-/** Private windows can refuse storage, so say so instead of failing silently. */
-async function remember(on: boolean): Promise<boolean> {
+async function addBackup(text: string, ask: string): Promise<boolean> {
   try {
-    await store.setRemember(on);
+    let data;
+    try {
+      data = await store.parseBackup(text);
+    } catch (err) {
+      if ((err as Error).message !== "NEEDS_PASSPHRASE") throw err;
+      const pass = prompt(ask);
+      if (!pass) return false;
+      data = await store.parseBackup(text, pass);
+    }
+    const n = await store.add(data);
+    flash(n ? `Added ${n} trip${n === 1 ? "" : "s"}.` : "You already have all of these trips.");
     return true;
-  } catch {
-    flash("This browser couldn't change that setting.");
+  } catch (err) {
+    flash(err instanceof SyntaxError ? "That file isn't a Waypoint backup." : (err as Error).message);
     return false;
+  }
+}
+
+function loginError(err: unknown): string {
+  switch (err instanceof CloudError ? err.code : "") {
+    case "INVALID_LOGIN_CREDENTIALS":
+    case "EMAIL_NOT_FOUND":
+    case "INVALID_PASSWORD":
+      return "That email and password don't match an account.";
+    case "INVALID_EMAIL":
+      return "Check the email address.";
+    case "EMAIL_EXISTS":
+      return "That email already has an account. Log in instead.";
+    case "WEAK_PASSWORD":
+    case "PASSWORD_DOES_NOT_MEET_REQUIREMENTS":
+      return "Choose a longer password.";
+    case "TOO_MANY_ATTEMPTS_TRY_LATER":
+      return "Too many tries. Wait a few minutes, or reset your password.";
+    case "USER_DISABLED":
+      return "This account is turned off.";
+    case "ADMIN_ONLY_OPERATION":
+    case "OPERATION_NOT_ALLOWED":
+      return "New accounts are turned off on this site.";
+    case "NETWORK":
+      return "No connection. Check your internet and try again.";
+    default:
+      return "Something went wrong. Try again.";
   }
 }
 
@@ -347,12 +393,27 @@ function flash(msg: string) {
   setTimeout(() => n.remove(), 2600);
 }
 
-for (const ev of ["pointerdown", "keydown"]) addEventListener(ev, () => store.touch(), { passive: true });
-store.on(() => {
-  if (store.locked) {
-    if (dlg.open) dlg.close();
-    render();
-  }
+/** Don't redraw over a form someone is filling in; the next page they open shows the update. */
+const busy = () => {
+  const [, id, sub] = route();
+  return dlg.open || id === "new" || sub === "edit" || !!document.activeElement?.matches("#app input, #app textarea, #app select");
+};
+store.listen(
+  () => {
+    if (!store.user) {
+      if (dlg.open) dlg.close();
+      render();
+    } else if (!busy() || app.querySelector(".loading")) rerender();
+  },
+  () => {
+    const el = document.getElementById("sync-status");
+    if (el) el.textContent = STATUS[store.status];
+    if (store.user && !store.ready && store.status !== "saving") render();
+  },
+);
+addEventListener("online", () => void store.sync());
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) void store.sync();
 });
 addEventListener("hashchange", () => {
   if (dlg.open) dlg.close();
@@ -360,6 +421,6 @@ addEventListener("hashchange", () => {
   scrollTo(0, 0);
 });
 
-await store.load();
+store.load();
 if (!location.hash) history.replaceState(null, "", "#/trips");
 render();

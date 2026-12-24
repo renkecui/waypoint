@@ -375,7 +375,7 @@ body { overflow-wrap: break-word; -webkit-text-size-adjust: 100%; text-size-adju
   .logo { font-size: 19px; gap: 8px; min-width: 0; }
   .logo svg { width: 26px; height: 20px; flex: none; }
   .topnav { gap: 0; flex: none; }
-  .topnav a { padding: 7px 11px; font-size: 14px; }
+  .topnav a { padding: 7px 8px; font-size: 14px; }
 
   /* Trip tabs: all five fit, no sideways scrolling */
   .subtabs { top: 56px; }
@@ -429,3 +429,14 @@ body { overflow-wrap: break-word; -webkit-text-size-adjust: 100%; text-size-adju
 .switch input { width: 22px; height: 22px; flex: none; margin: 1px 0 0; accent-color: var(--sage); }
 .switch small { display: block; margin-top: 3px; font-size: 13px; color: var(--ink-soft); }
 .page > .display + .card { margin-top: 20px; }
+
+/* ---------- accounts ---------- */
+.logged-out .topnav { display: none; }
+.linkish { background: none; border: 0; padding: 8px 4px; font: inherit; font-size: 14px; font-weight: 600; color: var(--ink); text-decoration: underline; cursor: pointer; }
+.login-links { display: flex; justify-content: space-between; margin: 0; }
+.lock-card .form .btn { width: 100%; justify-content: center; }
+.account-mail { overflow-wrap: anywhere; font: 700 20px var(--sans); margin-bottom: 16px; }
+.banner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.banner span { flex: 1 1 220px; }
+.btn:disabled { opacity: .6; cursor: default; }
+@media (max-width: 350px) { .logo span { display: none; } }

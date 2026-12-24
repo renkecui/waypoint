@@ -1,7 +1,7 @@
 /**
- * Optional at-rest encryption for the browser copy of the data.
+ * Opens data and backups encrypted by versions from before accounts.
  * AES-256-GCM with a key derived from a passphrase by PBKDF2-SHA-256.
- * The passphrase and key never leave memory; nothing is sent over the network.
+ * The passphrase and key never leave memory.
  */
 
 export const KDF_ITERATIONS = 600_000;

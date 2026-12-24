@@ -1,197 +1,236 @@
-import { b64, deriveKey, isSealed, KDF_ITERATIONS, newSalt, open, seal, unb64, type Sealed } from "./crypto";
+import * as cloud from "./cloud";
+import { deriveKey, isSealed, open, unb64 } from "./crypto";
+import { merge } from "./merge";
 import { emptyData, type AppData } from "./model";
-import { forgetKey, recallKey, rememberKey } from "./remember";
 import { appData } from "./validate";
 
-const KEY = "waypoint:data:v1";
-const AUTO_LOCK_MS = 15 * 60 * 1000;
+const SESSION = "waypoint:session";
+const CACHE = "waypoint:cache:v1";
+/** Where versions without accounts kept their data. */
+const OLD = "waypoint:data:v1";
 
-type Listener = () => void;
+type Status = "synced" | "saving" | "offline" | "error";
+
+const readJson = (key: string): any => {
+  try {
+    return JSON.parse(localStorage.getItem(key) ?? "null");
+  } catch {
+    return null;
+  }
+};
 
 /**
- * All app data lives in this browser's localStorage. Nothing is uploaded.
- * With a passphrase set, the stored copy is AES-GCM encrypted and the key
- * is held only in memory until the tab closes or the app auto-locks, unless
- * the user chooses "Remember on this device" (see remember.ts).
+ * The user's data. The account copy is the main one; this browser keeps a copy while
+ * logged in, so the app opens at once and edits made offline are sent later.
  */
 class Store {
   data: AppData = emptyData();
-  locked = false;
-  remembered = false;
-  private key: CryptoKey | null = null;
-  private salt: Uint8Array | null = null;
-  private iter = 0;
-  private listeners = new Set<Listener>();
-  private idle: ReturnType<typeof setTimeout> | undefined;
+  user: cloud.Session | null = null;
+  status: Status = "synced";
+  /** False until this device has something to show: its own copy or the account's. */
+  ready = false;
+  private base: AppData = emptyData();
+  private version: string | null = null;
+  private dirty = false;
+  private rev = 0;
+  private running: Promise<void> | null = null;
+  private onChange: () => void = () => {};
+  private onStatus: () => void = () => {};
 
-  get encrypted() {
-    return this.key !== null || this.locked;
+  /** `change`: data arrived from the account, or the login ended. */
+  listen(change: () => void, status: () => void) {
+    this.onChange = change;
+    this.onStatus = status;
   }
 
-  on(fn: Listener) {
-    this.listeners.add(fn);
-  }
-  private emit() {
-    for (const fn of this.listeners) fn();
+  get unsaved() {
+    return this.dirty;
   }
 
-  async load() {
-    const raw = localStorage.getItem(KEY);
-    if (!raw) return;
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(raw);
-    } catch {
-      return;
+  load() {
+    const s = readJson(SESSION);
+    if (typeof s?.uid !== "string" || typeof s?.refresh !== "string") return;
+    this.start({ uid: s.uid, email: String(s.email ?? ""), refresh: s.refresh });
+  }
+
+  private start(s: cloud.Session) {
+    this.user = s;
+    this.reset();
+    const c = readJson(CACHE);
+    if (c?.uid === s.uid) {
+      this.data = appData(c.data);
+      this.base = appData(c.base);
+      this.version = typeof c.version === "string" ? c.version : null;
+      this.dirty = c.dirty === true;
+      this.ready = true;
     }
-    if (isSealed(parsed)) {
-      this.locked = true;
-      this.data = emptyData();
-      const kept = await recallKey();
-      if (!kept) return;
-      if (kept.salt === parsed.salt) {
-        try {
-          this.data = appData(JSON.parse(await open(parsed, kept.key)));
-          this.key = kept.key;
-          this.salt = unb64(parsed.salt);
-          this.iter = parsed.iter;
-          this.remembered = true;
-          this.locked = false;
-          return;
-        } catch {
-          // Fall through: the kept key no longer fits this data.
-        }
-      }
-      await this.setRemember(false).catch(() => {});
-    } else {
-      this.data = appData(parsed);
-    }
+    localStorage.setItem(SESSION, JSON.stringify(s));
+    this.running = null;
+    void this.sync();
   }
 
-  /** Keep the key on this device so the app opens without the passphrase, or forget it. */
-  async setRemember(on: boolean) {
-    if (on && this.key && this.salt) {
-      await rememberKey({ key: this.key, salt: b64(this.salt) });
-      this.remembered = true;
-      clearTimeout(this.idle);
-    } else {
-      this.remembered = false;
-      await forgetKey();
-      this.touch();
-    }
-  }
-
-  /** Returns false when the passphrase is wrong. */
-  async unlock(passphrase: string): Promise<boolean> {
-    const raw = localStorage.getItem(KEY);
-    if (!raw) return false;
-    const sealed = JSON.parse(raw) as Sealed;
-    const salt = unb64(sealed.salt);
-    const key = await deriveKey(passphrase, salt, sealed.iter);
-    try {
-      this.data = appData(JSON.parse(await open(sealed, key)));
-    } catch {
-      return false;
-    }
-    this.key = key;
-    this.salt = salt;
-    this.iter = sealed.iter;
-    this.locked = false;
-    this.touch();
-    this.emit();
-    return true;
-  }
-
-  /** Locks the app and forgets any remembered key, so the passphrase is needed again. */
-  async lock() {
-    if (!this.key) return;
-    if (this.remembered) await this.setRemember(false);
-    this.key = null;
+  private reset() {
     this.data = emptyData();
-    this.locked = true;
-    clearTimeout(this.idle);
-    this.emit();
+    this.base = emptyData();
+    this.version = null;
+    this.dirty = false;
+    this.ready = false;
+    this.rev++;
   }
 
-  /** Call on user activity; locks after 15 idle minutes when encrypted, unless remembered. */
-  touch() {
-    clearTimeout(this.idle);
-    if (!this.key || this.remembered) return;
-    this.idle = setTimeout(() => this.lock(), AUTO_LOCK_MS);
+  async logIn(email: string, password: string, create: boolean) {
+    this.start(await (create ? cloud.signUp : cloud.logIn)(email, password));
+    await this.running;
   }
 
-  async save() {
-    if (this.locked) return;
-    const json = JSON.stringify(this.data);
-    if (this.key && this.salt) localStorage.setItem(KEY, JSON.stringify(await seal(json, this.key, this.salt, this.iter)));
-    else localStorage.setItem(KEY, json);
-    this.emit();
+  /** Ends the login here and removes this browser's copy. */
+  logOut() {
+    localStorage.removeItem(CACHE);
+    this.end();
+  }
+
+  end() {
+    localStorage.removeItem(SESSION);
+    cloud.dropToken();
+    this.user = null;
+    this.reset();
+    this.onChange();
+  }
+
+  async deleteAccount() {
+    await cloud.deleteAccount(this.user!);
+    this.logOut();
+  }
+
+  private cache() {
+    const { data, base, version, dirty } = this;
+    localStorage.setItem(CACHE, JSON.stringify({ uid: this.user!.uid, data, base, version, dirty }));
+  }
+
+  private setStatus(s: Status) {
+    this.status = s;
+    this.onStatus();
   }
 
   async update(fn: (d: AppData) => void) {
+    if (!this.user) return;
     fn(this.data);
     this.data = appData(this.data);
-    await this.save();
+    this.dirty = true;
+    this.rev++;
+    this.cache();
+    void this.sync();
   }
 
-  async setPassphrase(passphrase: string) {
-    const salt = newSalt();
-    this.key = await deriveKey(passphrase, salt, KDF_ITERATIONS);
-    this.salt = salt;
-    this.iter = KDF_ITERATIONS;
-    await this.save();
-    // A remembered device keeps working after a passphrase change.
-    if (this.remembered) await this.setRemember(true);
-    this.touch();
+  /** Sends unsaved edits, or fetches the account's copy when there are none. */
+  sync(): Promise<void> {
+    if (this.running) return this.running;
+    const p = this.run().finally(() => {
+      if (this.running !== p) return; // someone else has logged in since
+      this.running = null;
+      if (this.dirty && this.status === "synced") void this.sync();
+    });
+    return (this.running = p);
   }
 
-  async removePassphrase() {
-    if (this.remembered) await this.setRemember(false);
-    this.key = null;
-    this.salt = null;
-    clearTimeout(this.idle);
-    await this.save();
+  private async run() {
+    const who = this.user;
+    if (!who) return;
+    const gone = () => this.user !== who;
+    try {
+      if (!this.dirty) {
+        const rev = this.rev;
+        const r = await cloud.read(who);
+        if (gone()) return;
+        // Edited while waiting: the send below sorts it out.
+        if (rev === this.rev && (!this.ready || (r?.version ?? null) !== this.version)) {
+          this.take(r);
+          this.data = structuredClone(this.base);
+          this.ready = true;
+          this.cache();
+          this.onChange();
+        }
+      }
+      for (let tries = 0; this.dirty; tries++) {
+        this.setStatus("saving");
+        const rev = this.rev, json = JSON.stringify(this.data);
+        try {
+          const version = await cloud.write(who, json, this.version);
+          if (gone()) return;
+          this.version = version;
+          this.base = appData(JSON.parse(json));
+          if (rev === this.rev) this.dirty = false;
+          this.ready = true;
+          this.cache();
+        } catch (e) {
+          if (!cloud.isConflict(e) || tries > 5) throw e;
+          const r = await cloud.read(who);
+          if (gone()) return;
+          const base = this.base;
+          this.take(r);
+          this.data = merge(base, this.data, this.base);
+          this.rev++;
+          this.ready = true;
+          this.cache();
+          this.onChange();
+        }
+      }
+      localStorage.setItem(SESSION, JSON.stringify(who)); // the refresh token may have changed
+      this.setStatus("synced");
+    } catch (e) {
+      if (gone()) return;
+      // Unsent edits stay in this browser and go up after the next login.
+      if (cloud.loginExpired(e)) return this.end();
+      this.setStatus(e instanceof cloud.CloudError && e.code === "NETWORK" ? "offline" : "error");
+    }
   }
 
-  /** Backup file contents: encrypted when a passphrase is set. */
-  async exportText(): Promise<string> {
-    const json = JSON.stringify(this.data);
-    if (this.key && this.salt) return JSON.stringify(await seal(json, this.key, this.salt, this.iter));
-    return json;
+  private take(r: cloud.Remote | null) {
+    this.base = r ? appData(JSON.parse(r.json)) : emptyData();
+    this.version = r?.version ?? null;
   }
 
-  /** Parses a backup. Encrypted backups need their passphrase. Throws on bad input. */
+  /* ---------- backups and older data ---------- */
+
+  exportText = () => JSON.stringify(this.data);
+
+  /** Reads a backup file. Older encrypted ones need their passphrase. Throws on bad input. */
   async parseBackup(text: string, passphrase?: string): Promise<AppData> {
     const parsed: unknown = JSON.parse(text);
-    if (isSealed(parsed)) {
-      if (!passphrase) throw new Error("NEEDS_PASSPHRASE");
-      const key = await deriveKey(passphrase, unb64(parsed.salt), parsed.iter);
-      try {
-        return appData(JSON.parse(await open(parsed, key)));
-      } catch {
-        throw new Error("Wrong passphrase, or the file is damaged.");
-      }
+    if (!isSealed(parsed)) return appData(parsed);
+    if (!passphrase) throw new Error("NEEDS_PASSPHRASE");
+    try {
+      return appData(JSON.parse(await open(parsed, await deriveKey(passphrase, unb64(parsed.salt), parsed.iter))));
+    } catch {
+      throw new Error("Wrong passphrase, or the file is damaged.");
     }
-    return appData(parsed);
   }
 
-  async replace(data: AppData) {
-    this.data = appData(data);
-    await this.save();
+  /** Adds trips and travelers the account doesn't have yet. Returns how many trips were added. */
+  async add(from: AppData): Promise<number> {
+    const before = this.data.trips.length;
+    await this.update((d) => {
+      const fresh = <T extends { id: string }>(have: T[], more: T[]) => more.filter((x) => !have.some((h) => h.id === x.id));
+      d.travelers.push(...fresh(d.travelers, from.travelers));
+      d.trips.push(...fresh(d.trips, from.trips));
+    });
+    return this.data.trips.length - before;
   }
 
-  async wipe() {
-    this.remembered = false;
-    await forgetKey().catch(() => {});
-    localStorage.removeItem(KEY);
-    for (const k of Object.keys(localStorage)) if (k.startsWith("waypoint:")) localStorage.removeItem(k);
-    this.key = null;
-    this.salt = null;
-    this.locked = false;
-    this.data = emptyData();
-    clearTimeout(this.idle);
-    this.emit();
+  /** Data left in this browser from before accounts, as backup text. */
+  oldData(): string | null {
+    const raw = localStorage.getItem(OLD);
+    const p = readJson(OLD);
+    return raw && (isSealed(p) || p?.trips?.length || p?.travelers?.length) ? raw : null;
+  }
+  removeOldData() {
+    localStorage.removeItem(OLD);
+    indexedDB.deleteDatabase("waypoint");
   }
 }
 
 export const store = new Store();
+addEventListener("storage", (e) => {
+  // Logged out in another tab.
+  if (e.key === SESSION && !e.newValue && store.user) store.end();
+});
