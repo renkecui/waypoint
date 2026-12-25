@@ -445,9 +445,13 @@ body { overflow-wrap: break-word; -webkit-text-size-adjust: 100%; text-size-adju
 .or::before, .or::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
 
 /* ---------- sharing ---------- */
-.hero-top .hero-acts { display: flex; align-items: baseline; gap: 16px; margin-left: auto; }
-.hero-acts .back, .hero-top > .back { white-space: nowrap; }
-.hero-acts button.back { padding: 0; border: 0; background: none; font: inherit; font-size: 12px; font-weight: 600; text-transform: uppercase; cursor: pointer; }
+.hero-acts { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0; }
+.hero-acts .btn { min-height: 48px; font-size: 16px; border: 2.5px solid #fff8ea; box-shadow: 0 4px 0 rgb(30 50 70 / .55), 0 8px 18px rgb(30 50 70 / .3); }
+.hero-acts .btn.ghost { background: #fff; border-color: var(--ink); }
+.hero-acts .btn:active { transform: translateY(3px); box-shadow: 0 1px 0 rgb(30 50 70 / .55); }
+.hero-acts svg { width: 18px; height: 18px; }
+.hero-top > .back { white-space: nowrap; }
+@media (max-width: 560px) { .hero-acts .btn { flex: 1; white-space: nowrap; padding: 11px 12px; } }
 .hero-top .chip { margin-left: auto; white-space: nowrap; }
 @media (max-width: 760px) { .hero-top { gap: 12px; letter-spacing: .04em; } .hero-top .back { letter-spacing: .04em; } }
 .sec { margin: 40px 0 14px; font: 600 24px var(--serif); }

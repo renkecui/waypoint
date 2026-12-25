@@ -165,6 +165,12 @@ export function readTripForm(form: HTMLFormElement, existing?: Trip): Trip {
 
 /* ---------- detail ---------- */
 
+const icon = (d: string) => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const ICON = {
+  share: icon(`<path d="M12 15V3M7.5 7.5 12 3l4.5 4.5M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/>`),
+  edit: icon(`<path d="M4 20l1-4.5L16.5 4a2 2 0 0 1 3 0l.5.5a2 2 0 0 1 0 3L8.5 19 4 20zM14.5 6l3.5 3.5"/>`),
+};
+
 /** `viewing` is the share id when this is someone else's trip: same pages, nothing to change. */
 export function tripPage(d: AppData, t: Trip, tab: TripTab, viewing?: string): string {
   const ro = !!viewing, base = ro ? `#/shared/${viewing}` : `#/trips/${esc(t.id)}`;
@@ -174,9 +180,10 @@ export function tripPage(d: AppData, t: Trip, tab: TripTab, viewing?: string): s
   return `<section class="trip-hero">
     <div class="hero-art">${coverArt(t.cities.map((_, i) => cityColor(i)), seedOf(t.id) + 4)}</div>
     <div class="hero-in">
-      <div class="hero-top"><a href="#/trips" class="back">← Trips</a><span>${esc(when(t))}${t.flexibleDates ? " · flexible" : ""}</span>${ro ? `<span class="chip">View only</span>` : `<span class="hero-acts"><button class="back" data-action="share">${t.shareId ? "Shared" : "Share"}</button><a class="back" href="${base}/edit">Edit</a></span>`}</div>
+      <div class="hero-top"><a href="#/trips" class="back">← Trips</a><span>${esc(when(t))}${t.flexibleDates ? " · flexible" : ""}</span>${ro ? `<span class="chip">View only</span>` : ""}</div>
       <h1 class="poster">${esc(t.title)}</h1>
       <p class="hero-tag">${esc(t.cities.map((c) => c.name).join(" → ") || "No cities yet")}</p>
+      ${ro ? "" : `<div class="hero-acts"><button class="btn" data-action="share">${ICON.share}${t.shareId ? "Manage sharing" : "Share trip"}</button><a class="btn ghost" href="${base}/edit">${ICON.edit}Edit trip</a></div>`}
       <div class="hero-meta">
         <span class="stack-av">${t.travelers.map((x) => avatar(people.get(x.travelerId), "s-lg")).join("")}</span>
         <div class="stat"><b>${tripDays(t)}</b><span>days</span></div>
