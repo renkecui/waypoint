@@ -3,7 +3,7 @@ import { zoneOf } from "./data/zones";
 import { flightTimes, isTrain, OTHER, picked } from "./flights";
 import { cityStays, plannedHotels } from "./hotels";
 import type { AppData, FlightOption, Trip } from "./model";
-import { addDays } from "./ui";
+import { addDays, fmtDate } from "./ui";
 
 export interface CalEvent {
   id: string;
@@ -21,6 +21,7 @@ export interface CalEvent {
   city?: number; // index in the trip's cities
   flight?: FlightOption;
   out?: boolean; // a hotel's check-out
+  stay?: [string, string]; // a hotel's check-in and check-out, "" when not known
 }
 
 const isoOf = (day: number) => new Date(day * 864e5).toISOString().slice(0, 10);
@@ -64,7 +65,7 @@ export function tripEvents(d: AppData, t: Trip): { events: CalEvent[]; undated: 
 
   for (const g of plannedHotels(t)) for (const h of g.hotels) {
     const a = h.checkIn || g.a, b = h.checkOut || (h.checkIn ? "" : g.b);
-    const e = { kind: "hotel" as const, title: h.name, detail: g.name, booked: h.booked, who: label(payers(t, h.who)) };
+    const e = { kind: "hotel" as const, title: h.name, detail: g.name, booked: h.booked, who: label(payers(t, h.who)), stay: [a, b] as [string, string] };
     if (a) events.push({ ...e, id: `in-${h.id}`, day: a, last: a });
     if (b > a) events.push({ ...e, id: `out-${h.id}`, day: b, last: b, out: true });
   }
@@ -94,6 +95,25 @@ export function toUtc(iso: string, minutes: number, zone: string): number {
   let at = want;
   for (let i = 0; i < 2; i++) at += want - shown(at); // twice, for days the clocks change
   return at;
+}
+
+/** When a flight or train leaves and lands, in UTC. Each part is there only when its time and time zone are known. */
+export function rideSpan(t: Trip, f: FlightOption): { from?: number; to?: number } {
+  const w = flightTimes(t, f), a = zoneOf(f.from, isTrain(f)), b = zoneOf(f.to, isTrain(f));
+  if (w.day === undefined || w.time === undefined || !a) return {};
+  const from = toUtc(isoOf(w.day), w.time, a);
+  if (w.endTime === undefined || !b) return { from };
+  let to = toUtc(isoOf(Math.max(w.day, Math.min(w.endDay ?? w.day, w.day + 3))), w.endTime, b);
+  while (w.endDay === undefined && to <= from) to += 864e5; // no arrival day given: the next time it can be
+  return to > from && to - from < 3 * 864e5 ? { from, to } : { from };
+}
+
+/** What a card says about a flight or train: full dates where they're known, else what was typed. `takes` is the whole way, stops included. */
+export function rideText(t: Trip, f: FlightOption): { departs: string; arrives: string; takes: string } {
+  const w = flightTimes(t, f), { from, to } = rideSpan(t, f);
+  const say = (day: number | undefined, time: number | undefined, typed: string) => (day === undefined ? typed : [fmtDate(isoOf(day)), time === undefined ? "" : clock(time)].filter(Boolean).join(", "));
+  const m = from && to ? Math.round((to - from) / 6e4) : 0, h = Math.floor(m / 60);
+  return { departs: say(w.day, w.time, f.depart), arrives: say(w.endDay, w.endTime, f.arrive), takes: [h ? `${h}h` : "", m % 60 ? `${m % 60}m` : ""].filter(Boolean).join(" ") };
 }
 
 const text = (s: string) => s.replace(/\\/g, "\\\\").replace(/\r\n|\r|\n/g, "\\n").replace(/([;,])/g, "\\$1").replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, " ");
@@ -129,13 +149,9 @@ export function calendarFile(d: AppData, t: Trip): string {
     if (f) {
       if (f.depart) about.push(`Departs ${f.depart} local time`);
       if (f.arrive) about.push(`Arrives ${f.arrive} local time`);
-      const a = zoneOf(f.from, train), b = zoneOf(f.to, train);
-      if (e.time !== undefined && a) {
-        const from = toUtc(e.day, e.time, a), known = !!flightTimes(t, f).endDay;
-        let to = e.endTime !== undefined && b ? toUtc(known ? e.last : e.day, e.endTime, b) : 0;
-        while (to && !known && to <= from) to += 864e5; // no arrival day given: the next time it can be
-        when.push(`DTSTART:${stamp(from)}`, ...(to > from && to - from < 3 * 864e5 ? [`DTEND:${stamp(to)}`] : []));
-      } else if (e.time !== undefined) title += `, ${clock(e.time)}`; // zone unknown: on the day, with its time in the title
+      const { from, to } = rideSpan(t, f);
+      if (from !== undefined) when.push(`DTSTART:${stamp(from)}`, ...(to === undefined ? [] : [`DTEND:${stamp(to)}`]));
+      else if (e.time !== undefined) title += `, ${clock(e.time)}`; // zone unknown: on the day, with its time in the title
     }
     if (!when.length) when.push(`DTSTART;VALUE=DATE:${plain(e.day)}`, `DTEND;VALUE=DATE:${plain(addDays(e.last, 1))}`);
     if (e.kind !== "city") about.push(e.who.join(", "), e.booked ? "Booked" : "Not booked yet");

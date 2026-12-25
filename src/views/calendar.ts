@@ -1,4 +1,4 @@
-import { calendarSpan, clock, tripEvents, type CalEvent } from "../calendar";
+import { calendarSpan, clock, rideText, tripEvents, type CalEvent } from "../calendar";
 import { landmarkArt, landmarkFor } from "../landmarks";
 import type { AppData, Trip } from "../model";
 import { addDays, cityColor, days, esc, fmtDate } from "../ui";
@@ -47,8 +47,10 @@ function agenda(t: Trip, day: string, events: CalEvent[], base: string): string 
     const landing = e.flight && day === e.last && e.last !== e.day, during = e.flight && day > e.day && day < e.last;
     const time = landing ? e.endTime : during ? undefined : e.time;
     const top = e.kind === "hotel" ? (e.out ? "Check out" : "Check in") : [landing ? "Arrives" : during ? "On the way" : "Departs", time === undefined ? "" : clock(time)].filter(Boolean).join(" ");
+    const [a, b] = e.stay ?? ["", ""], n = pos(a || day, b || day), w = e.flight && rideText(t, e.flight);
+    const long = w ? [w.arrives ? `${w.departs} → ${w.arrives}` : w.departs, w.takes].filter(Boolean).join(" · ") : a && b ? `${fmtDate(a)} – ${fmtDate(b)} · ${n} night${n === 1 ? "" : "s"}` : "";
     const sub = [e.detail, e.who.join(", ")].filter(Boolean).join(" · ");
-    const inside = `<span class="ic ${e.kind}">${ICONS[e.kind]}</span><span class="t"><small>${esc(top)}</small><b>${esc(e.title)}</b>${sub ? `<span class="small muted">${esc(sub)}</span>` : ""}</span>${e.booked ? `<span class="chip ok">Booked</span>` : ""}`;
+    const inside = `<span class="ic ${e.kind}">${ICONS[e.kind]}</span><span class="t"><small>${esc(top)}</small><b>${esc(e.title)}</b>${long ? `<span class="small">${esc(long)}</span>` : ""}${sub ? `<span class="small muted">${esc(sub)}</span>` : ""}</span>${e.booked ? `<span class="chip ok">Booked</span>` : ""}`;
     return `<li>${e.flight ? `<button class="ag" data-flight="${esc(e.flight.id)}">${inside}</button>` : `<a class="ag" href="${base}/hotels">${inside}</a>`}</li>`;
   };
   return `<aside class="card cal-day" aria-live="polite"><p class="kicker">Day ${pos(t.startDate, day) + 1 > 0 ? pos(t.startDate, day) + 1 : "before"}</p><h3>${esc(fmtDate(day))}</h3>

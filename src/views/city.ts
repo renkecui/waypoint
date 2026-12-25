@@ -1,3 +1,4 @@
+import { rideText } from "../calendar";
 import { landmarkArt, landmarkFor } from "../landmarks";
 import type { AppData, Place, Trip, TripCity } from "../model";
 import { bookedNights, byCheckIn, cityStays } from "../hotels";
@@ -59,7 +60,7 @@ export function cityPage(d: AppData, t: Trip, c: TripCity, viewing?: string): st
       <section class="card grp"><div class="row-h"><h2>Hotels</h2><span class="ht-h">${c.nights ? `<span class="chip${booked >= c.nights ? " ok" : ""}">${booked} / ${c.nights} booked</span>` : ""}${add("add-hotel", "+ Add hotel")}</span></div>
         ${hotels.length ? `<ul class="hts">${hotels.map((h) => hotelRow(h, c.name, ro)).join("")}</ul>` : `<p class="muted small">No hotels yet.</p>`}</section>
       <section class="card grp"><div class="row-h"><h2>Getting there and away</h2><a class="link sm" href="${base}/flights">All transport →</a></div>
-        ${rides.length ? `<ul class="rides">${rides.map(({ f, way, who, spot }) => `<li><button class="ride" data-flight="${esc(f.id)}"><small>${way}${who ? ` · ${esc(names.get(who) ?? "Traveler")}` : ""} · ${f.booked ? "Booked" : "Planned"}</small><b>${esc([f.from, f.to].filter(Boolean).join(" → ") || f.label)}</b><small>${esc([f.label, f.depart].filter(Boolean).join(" · "))}</small></button>${mapButtons(spot)}</li>`).join("")}</ul>` : `<p class="muted small">No flights or trains picked for this city yet.</p>`}</section>
+        ${rides.length ? `<ul class="rides">${rides.map(({ f, way, who, spot }) => `<li><button class="ride" data-flight="${esc(f.id)}"><small>${way}${who ? ` · ${esc(names.get(who) ?? "Traveler")}` : ""} · ${f.booked ? "Booked" : "Planned"}</small><b>${esc([f.from, f.to].filter(Boolean).join(" → ") || f.label)}</b><small>${esc(f.label)}</small><small>${esc([rideText(t, f).departs, rideText(t, f).arrives].filter(Boolean).join(" → "))}${rideText(t, f).takes ? ` · ${rideText(t, f).takes}` : ""}</small></button>${mapButtons(spot)}</li>`).join("")}</ul>` : `<p class="muted small">No flights or trains picked for this city yet.</p>`}</section>
       <section class="card grp wide"><h2>Notes</h2>${c.plan ? `<p class="pre">${esc(c.plan)}</p>` : ""}
         ${ro ? (c.notes ? `<p class="pre">${esc(c.notes)}</p>` : c.plan ? "" : `<p class="muted small">No notes yet.</p>`) : `<form id="city-notes-form" class="form" data-city="${esc(c.id)}"><textarea name="notes" rows="5" maxlength="3000" aria-label="Notes for ${esc(c.name)}">${esc(c.notes ?? "")}</textarea><button class="btn" type="submit">Save notes</button></form>`}</section>
     </div>
