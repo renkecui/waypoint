@@ -223,7 +223,6 @@ function overview(t: Trip, ro: boolean): string {
         <p class="kicker">${a ? `${fmtDate(a)} – ${fmtDate(b)} · ` : ""}${c.nights} night${c.nights === 1 ? "" : "s"}</p>
         <h3>${esc(c.name)}</h3>
         ${c.plan ? `<p class="small">${esc(c.plan)}</p>` : ""}
-        ${c.lat !== undefined ? `<p class="coord">${c.lat.toFixed(4)}° ${c.lat >= 0 ? "N" : "S"} · ${Math.abs(c.lon ?? 0).toFixed(4)}° ${(c.lon ?? 0) >= 0 ? "E" : "W"}</p>` : ""}
       </div></article>`,
     )
     .join("")}</div>`;

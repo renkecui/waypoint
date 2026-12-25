@@ -125,7 +125,6 @@ code { font-size: .9em; background: var(--paper-2); padding: 1px 6px; border-rad
 .city h3 { font: 600 28px var(--serif); margin: 6px 0 8px; }
 .city ul { margin: 0; padding-left: 18px; font-size: 14px; }
 .city .by { margin: 12px 0 0; font-size: 13px; color: var(--ink-soft); }
-.city .coord { margin: auto 0 0; padding-top: 12px; font-size: 11px; letter-spacing: .08em; color: var(--ink-soft); }
 
 /* Tickets */
 .tickets { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 18px; }
