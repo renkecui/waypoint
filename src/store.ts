@@ -82,6 +82,10 @@ class Store {
     this.start(await (create ? cloud.signUp : cloud.logIn)(email, password));
     await this.running;
   }
+  async logInWithGoogle(r: { token: string; nonce: string }) {
+    this.start(await cloud.logInWithGoogle(r));
+    await this.running;
+  }
 
   /** Ends the login here and removes this browser's copy. */
   logOut() {

@@ -56,13 +56,20 @@ export function dropToken() {
   expires = 0;
 }
 
-async function enter(method: "signInWithPassword" | "signUp", email: string, password: string): Promise<Session> {
-  const r = await post(method, { email, password, returnSecureToken: true });
+async function enter(method: "signInWithPassword" | "signUp" | "signInWithIdp", body: object): Promise<Session> {
+  const r = await post(method, { ...body, returnSecureToken: true });
+  if (!r.idToken) throw new CloudError("NO_TOKEN");
   keep(r.idToken, r.expiresIn);
   return { uid: r.localId, email: r.email, refresh: r.refreshToken };
 }
-export const logIn = (email: string, password: string) => enter("signInWithPassword", email, password);
-export const signUp = (email: string, password: string) => enter("signUp", email, password);
+export const logIn = (email: string, password: string) => enter("signInWithPassword", { email, password });
+export const signUp = (email: string, password: string) => enter("signUp", { email, password });
+/** Trades the token Google sent back for a Firebase login. */
+export const logInWithGoogle = (r: { token: string; nonce: string }) =>
+  enter("signInWithIdp", {
+    postBody: new URLSearchParams({ id_token: r.token, providerId: "google.com", nonce: r.nonce }).toString(),
+    requestUri: location.origin,
+  });
 export const sendReset = (email: string) => post("sendOobCode", { requestType: "PASSWORD_RESET", email });
 
 async function token(s: Session): Promise<string> {

@@ -1,6 +1,7 @@
 import "./styles.css";
 import { CloudError, sendReset } from "./cloud";
 import { configured } from "./config";
+import { finishGoogle, startGoogle } from "./google";
 import { sampleData } from "./data/sample";
 import { store } from "./store";
 import { download, $, uid } from "./ui";
@@ -250,6 +251,8 @@ document.addEventListener("click", async (e) => {
         if (trip) trip.todos = trip.todos.filter((x) => x.id !== el.dataset.id);
       });
       return rerender();
+    case "google":
+      return startGoogle();
     case "login-mode":
       login = { mode: el.dataset.modeTo as LoginMode, email: document.querySelector<HTMLInputElement>('#login-form [name="email"]')?.value };
       return render();
@@ -421,6 +424,16 @@ addEventListener("hashchange", () => {
   scrollTo(0, 0);
 });
 
-store.load();
+const back = await finishGoogle();
+if (back && "token" in back) {
+  try {
+    await store.logInWithGoogle(back);
+  } catch (err) {
+    login = { mode: "login", message: loginError(err) };
+  }
+} else {
+  if (back) login = { mode: "login", message: back.error === "cancelled" ? "Google login was cancelled." : "Google login didn't work. Try again." };
+  store.load();
+}
 if (!location.hash) history.replaceState(null, "", "#/trips");
 render();

@@ -17,7 +17,9 @@ The site is public, but trips are not:
 
 - Each account's data is one Firestore document. `firestore.rules` lets only that account
   read or change it. The owner of the Firebase project can still see stored data.
-- Login goes straight to Firebase. The password isn't kept. Each device stays logged in
+- Log in with Google or an email and password. Google login uses Google's own page and a
+  one-time check that the answer belongs to the login this tab started.
+- Email login goes straight to Firebase. The password isn't kept. Each device stays logged in
   with a token in local storage until you log out.
 - The browser keeps a copy of your data while you're logged in, so edits made offline are
   saved later. Logging out removes it. Browser storage is shared by every page on the same
@@ -36,7 +38,9 @@ The site is public, but trips are not:
 2. Publish the rules: `npx firebase-tools deploy --only firestore:rules --project <id>`
 3. Register a web app and put its project ID and API key in `src/config.ts`. Both are public
    values; the rules are what protect the data.
-4. To stop strangers signing up, turn off new sign-ups in the Firebase console once everyone
+4. For Google login, turn on the Google provider, add the site's exact address as an authorized
+   redirect URI on its web client, and put the client ID in `src/config.ts`.
+5. To stop strangers signing up, turn off new sign-ups in the Firebase console once everyone
    has an account.
 
 ## Develop
