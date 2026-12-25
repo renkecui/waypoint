@@ -1,3 +1,4 @@
+import type { Viewer } from "../cloud";
 import { AIRPORTS, CITIES, findCity } from "../data/places";
 import { programById } from "../data/programs";
 import type { AppData, FlightOption, Traveler, Trip, TripCity } from "../model";
@@ -389,6 +390,12 @@ function notesTab(t: Trip, ro: boolean): string {
   </div>`;
 }
 
+export function viewerList(v: Viewer[]): string {
+  if (!v.length) return `<p class="muted">No one yet</p>`;
+  const when = (at: string) => (Number.isNaN(Date.parse(at)) ? "" : new Date(at).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }));
+  return `<ul>${v.map((x) => `<li><span>${esc(x.email)}</span><small>${esc(when(x.at))}</small></li>`).join("")}</ul>`;
+}
+
 export function shareDialog(t: Trip, saved: boolean): string {
   const link = t.shareId ? shareLink(t.shareId) : "";
   return `<div class="fd-h"><h3>Share trip</h3><button class="x" data-action="close" aria-label="Close">✕</button></div>
@@ -396,7 +403,8 @@ export function shareDialog(t: Trip, saved: boolean): string {
       link
         ? `${saved ? "" : `<p class="err">Not saved yet. The link works once you're back online.</p>`}<input id="share-link" readonly aria-label="Link" value="${esc(link)}">
       <button class="btn" data-action="share-copy">${"share" in navigator ? "Send link" : "Copy link"}</button>
-      <button class="btn danger" data-action="share-off">Stop sharing</button>`
+      <button class="btn danger" data-action="share-off">Stop sharing</button>
+      <div class="viewers"><h4>Viewed by</h4><div id="viewers" aria-live="polite"><p class="muted">Loading…</p></div></div>`
         : `<button class="btn" data-action="share-on">Create link</button>`
     }</div>`;
 }

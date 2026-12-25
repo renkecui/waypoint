@@ -119,6 +119,43 @@ export async function readShare(s: Session, id: string): Promise<string | null> 
   }
 }
 
+export interface Viewer {
+  email: string;
+  at: string;
+}
+
+const listViewers = async (s: Session, id: string): Promise<Record<string, any>[]> =>
+  (await call(`${DOCS}/shares/${id}/viewers?pageSize=300`, { headers: { Authorization: `Bearer ${await token(s)}` } })).documents ?? [];
+
+/** Who has opened a trip this account shares, latest first. */
+export const readViewers = async (s: Session, id: string): Promise<Viewer[]> =>
+  (await listViewers(s, id))
+    .map((x) => ({ email: String(x.fields?.email?.stringValue ?? "").slice(0, 320), at: String(x.fields?.at?.timestampValue ?? "") }))
+    .sort((a, b) => b.at.localeCompare(a.at));
+
+/** Tells a shared trip's owner that this account opened it. */
+export async function recordView(s: Session, id: string) {
+  const t = await token(s);
+  // The rules compare this with the email in the login token, so take it from there.
+  const part = t.split(".")[1]!.replace(/-/g, "+").replace(/_/g, "/");
+  const { email } = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(part), (c) => c.charCodeAt(0)))) as { email: string };
+  const write = {
+    update: { name: `${ROOT}/shares/${id}/viewers/${s.uid}`, fields: { email: { stringValue: email } } },
+    updateTransforms: [{ fieldPath: "at", setToServerValue: "REQUEST_TIME" }],
+  };
+  await call(`${DOCS}:commit`, { method: "POST", headers: { Authorization: `Bearer ${t}`, "Content-Type": "application/json" }, body: JSON.stringify({ writes: [write] }) });
+}
+
+/** Turning a link off also deletes its list of viewers. */
+async function viewerDeletes(s: Session, shares: ShareChange[]) {
+  const lists = await Promise.all(shares.filter((x) => x.json === null).map((x) =>
+    listViewers(s, x.id).catch((e) => {
+      if (e instanceof CloudError && e.status === 403) return []; // the link is already off
+      throw e;
+    })));
+  return lists.flat().map((x) => ({ delete: x.name as string }));
+}
+
 /**
  * Saves only if the stored copy is still `version` (null: only if there is none yet).
  * Shared copies are saved in the same step, so they always match the account's data.
@@ -126,7 +163,8 @@ export async function readShare(s: Session, id: string): Promise<string | null> 
 export async function write(s: Session, json: string, version: string | null, shares: ShareChange[]): Promise<string> {
   const headers = { Authorization: `Bearer ${await token(s)}`, "Content-Type": "application/json" };
   const update = { update: { name: `${ROOT}/users/${s.uid}`, fields: { json: { stringValue: json } } }, currentDocument: version ? { updateTime: version } : { exists: false } };
-  const r = await call(`${DOCS}:commit`, { method: "POST", headers, body: JSON.stringify({ writes: [update, ...shares.map((x) => shareWrite(s, x))] }) });
+  const writes = [update, ...(await viewerDeletes(s, shares)), ...shares.map((x) => shareWrite(s, x))];
+  const r = await call(`${DOCS}:commit`, { method: "POST", headers, body: JSON.stringify({ writes }) });
   return r.writeResults[0].updateTime;
 }
 
@@ -136,10 +174,12 @@ const shareWrite = (s: Session, x: ShareChange) =>
     : { update: { name: `${ROOT}/shares/${x.id}`, fields: { owner: { stringValue: s.uid }, json: { stringValue: x.json } } } };
 
 /** Deletes the login first: Firebase refuses that when the login is old, and then nothing is lost. */
-export async function deleteAccount(s: Session, shares: ShareChange[]) {
+export async function deleteAccount(s: Session, shares: ShareChange[], viewed: string[]) {
   const t = await token(s);
+  const viewers = await viewerDeletes(s, shares);
   await post("delete", { idToken: t });
   const headers = { Authorization: `Bearer ${t}`, "Content-Type": "application/json" };
-  const writes = [{ delete: `${ROOT}/users/${s.uid}` }, ...shares.map((x) => shareWrite(s, x))];
+  const mine = viewed.map((id) => ({ delete: `${ROOT}/shares/${id}/viewers/${s.uid}` }));
+  const writes = [{ delete: `${ROOT}/users/${s.uid}` }, ...mine, ...viewers, ...shares.map((x) => shareWrite(s, x))];
   await call(`${DOCS}:commit`, { method: "POST", headers, body: JSON.stringify({ writes }) });
 }

@@ -23,6 +23,21 @@ service cloud.firestore {
       allow create: if request.auth != null && id.size() == 40 && valid();
       allow update: if request.auth != null && resource.data.owner == request.auth.uid && valid();
       allow delete: if request.auth != null && resource.data.owner == request.auth.uid;
+
+      // Who has opened it. People can only record themselves, with their real login email
+      // and the real time. Only the trip's owner can read the list.
+      match /viewers/{uid} {
+        function owner() {
+          return get(/databases/$(database)/documents/shares/$(id)).data.owner;
+        }
+        allow list: if request.auth != null && owner() == request.auth.uid;
+        allow create, update: if request.auth != null && request.auth.uid == uid
+          && owner() != uid
+          && request.resource.data.keys().hasOnly(['email', 'at'])
+          && request.resource.data.email == request.auth.token.email
+          && request.resource.data.at == request.time;
+        allow delete: if request.auth != null && (request.auth.uid == uid || owner() == request.auth.uid);
+      }
     }
   }
 }

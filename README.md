@@ -19,7 +19,8 @@ The site is public, but trips are not:
   read or change it. The owner of the Firebase project can still see stored data.
 - **Sharing:** a trip's link opens a view-only copy (`shares/{id}`, a random 160-bit id) for
   anyone who has it and logs in. It leaves out points, member numbers and profile notes, is
-  updated with every save, and stops working when sharing is turned off.
+  updated with every save, and stops working when sharing is turned off. The owner can see
+  the email and last visit of each account that opened it; that list is deleted with the link.
 - Log in with Google or an email and password. Google login uses Google's own page and a
   one-time check that the answer belongs to the login this tab started.
 - Email login goes straight to Firebase. The password isn't kept. Each device stays logged in

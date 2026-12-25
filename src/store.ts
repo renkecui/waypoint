@@ -35,6 +35,7 @@ class Store {
   private dirty = false;
   private rev = 0;
   private running: Promise<void> | null = null;
+  private visits = new Map<string, number>();
   private onChange: () => void = () => {};
   private onStatus: () => void = () => {};
 
@@ -103,7 +104,7 @@ class Store {
   }
 
   async deleteAccount() {
-    await cloud.deleteAccount(this.user!, shareChanges(this.base, emptyData()));
+    await cloud.deleteAccount(this.user!, shareChanges(this.base, emptyData()), this.data.shared.map((x) => x.id));
     this.logOut();
   }
 
@@ -197,10 +198,19 @@ class Store {
 
   /** The trip behind a share link, or null when the link is off. */
   async openShare(id: string): Promise<AppData | null> {
-    const json = await cloud.readShare(this.user!, id);
+    const who = this.user!;
+    const json = await cloud.readShare(who, id);
     const d = json ? readShared(json) : null;
-    return d?.trips.length ? d : null;
+    if (!d?.trips.length) return null;
+    const visit = `${who.uid}/${id}`;
+    if (Date.now() - (this.visits.get(visit) ?? 0) > 600_000) {
+      this.visits.set(visit, Date.now());
+      cloud.recordView(who, id).catch(() => this.visits.delete(visit)); // the trip opens either way
+    }
+    return d;
   }
+
+  viewers = (id: string) => cloud.readViewers(this.user!, id);
 
   /* ---------- backups and older data ---------- */
 

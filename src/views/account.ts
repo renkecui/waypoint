@@ -10,7 +10,7 @@ export function loginPage(mode: LoginMode, message = "", email = "", shared = fa
   return `<section class="page narrow center">
     <div class="card lock-card">
       <h1 class="display sm">${title}</h1>
-      ${shared ? `<p class="muted">Someone shared a trip with you. Log in or create an account to see it.</p>` : ""}
+      ${shared ? `<p class="muted">Someone shared a trip with you. Log in or create an account to see it. They can see who has viewed it.</p>` : ""}
       ${mode === "reset" ? "" : `<button type="button" class="btn google" data-action="google">${G}Continue with Google</button><p class="or"><span>or</span></p>`}
       <form id="login-form" class="form" data-login="${mode}">
         <label><span>Email</span><input type="email" name="email" required autocomplete="username" autocapitalize="none" value="${esc(email)}"></label>

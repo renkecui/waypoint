@@ -8,9 +8,9 @@ import { store } from "./store";
 import { download, $, uid } from "./ui";
 import { accountPage, loginPage, STATUS, type LoginMode } from "./views/account";
 import { accountRowHtml, readTravelerForm, travelerForm, travelerProfile, travelersList } from "./views/travelers";
-import type { AppData } from "./model";
+import type { AppData, Trip } from "./model";
 import { isShareId } from "./validate";
-import { cityRowHtml, flightDetail, flightForm, readFlightForm, readTripForm, shareDialog, travelerRowHtml, TRIP_TABS, tripForm, tripPage, tripsList, type TripTab } from "./views/trips";
+import { cityRowHtml, flightDetail, flightForm, readFlightForm, readTripForm, shareDialog, travelerRowHtml, TRIP_TABS, tripForm, tripPage, tripsList, viewerList, type TripTab } from "./views/trips";
 
 const app = $("#app");
 const dlg = $<HTMLDialogElement>("#dlg");
@@ -119,6 +119,19 @@ async function loadShared(id: string) {
   if (title && known?.title !== title)
     await store.update((data) => void (data.shared = [{ id, title }, ...data.shared.filter((x) => x.id !== id)]));
   if (changed && route()[0] === "shared" && !dlg.open) rerender();
+}
+
+async function openShareDialog(t: Trip) {
+  openDialog(shareDialog(t, !store.unsaved));
+  const box = document.querySelector("#viewers");
+  if (!box || !t.shareId) return;
+  let html: string;
+  try {
+    html = viewerList(await store.viewers(t.shareId));
+  } catch {
+    html = `<p class="muted">Couldn't load this list.</p>`;
+  }
+  box.innerHTML = html;
 }
 
 const rerender = () => {
@@ -317,7 +330,7 @@ document.addEventListener("click", async (e) => {
       return card.classList.add("found");
     }
     case "share":
-      return t && openDialog(shareDialog(t, !store.unsaved));
+      return t && openShareDialog(t);
     case "share-on":
     case "share-off": {
       if (!t) return;
@@ -326,7 +339,7 @@ document.addEventListener("click", async (e) => {
       await store.update((data) => void (data.trips.find((x) => x.id === t.id)!.shareId = on ? newShareId() : undefined));
       await store.sync();
       rerender();
-      if (on) return openDialog(shareDialog(tripOf(t.id)!, !store.unsaved));
+      if (on) return openShareDialog(tripOf(t.id)!);
       dlg.close();
       return flash(store.unsaved ? "The link stops working once you're back online." : "Sharing is off.");
     }
