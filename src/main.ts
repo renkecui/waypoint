@@ -16,6 +16,9 @@ const app = $("#app");
 const dlg = $<HTMLDialogElement>("#dlg");
 let login: { mode: LoginMode; message?: string; email?: string } = { mode: "login" };
 
+/** Where to go after logging in, when someone opened a page that needs an account. */
+let after = "#/trips";
+
 const route = () => location.hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent);
 const go = (h: string): unknown => (location.hash === h ? render() : (location.hash = h));
 const d = () => store.data;
@@ -33,10 +36,19 @@ function render(): void {
   const [section = "trips", id, sub] = route();
   document.body.classList.toggle("logged-out", !store.user);
   if (!store.user) {
+    if (section !== "login" && section !== "shared") {
+      after = id && section !== "account" ? location.hash : "#/trips";
+      history.replaceState(null, "", "#/login");
+    }
     setNav("");
     app.innerHTML = configured ? loginPage(login.mode, login.message, login.email, section === "shared") : `<p class="loading">Accounts aren't set up yet.</p>`;
     document.title = "Log in · Waypoint";
     return;
+  }
+  if (section === "login") {
+    history.replaceState(null, "", after);
+    after = "#/trips";
+    return render();
   }
   if (!store.ready) {
     app.innerHTML = store.status === "offline" || store.status === "error"
@@ -353,7 +365,7 @@ document.addEventListener("click", async (e) => {
     case "log-out":
       if (store.unsaved) await store.sync();
       if (store.unsaved && !confirm("Some changes haven't been saved to your account yet and would be lost. Log out anyway?")) return;
-      history.replaceState(null, "", "#/trips");
+      history.replaceState(null, "", "#/login");
       return store.logOut();
     case "delete-account":
       if (!confirm("Delete your account and all its trips, on every device? Download a backup first if you want to keep them. This can't be undone.")) return;
@@ -528,5 +540,5 @@ if (back && "token" in back) {
   if (back) login = { mode: "login", message: back.error === "cancelled" ? "Google login was cancelled." : "Google login didn't work. Try again." };
   store.load();
 }
-if (!location.hash) history.replaceState(null, "", "#/trips");
+if (!location.hash) history.replaceState(null, "", store.user ? "#/trips" : "#/login");
 render();
