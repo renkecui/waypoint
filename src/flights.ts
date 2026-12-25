@@ -16,6 +16,10 @@ export const picked = (t: Trip, key: string) => (key === OTHER ? undefined : fin
 export const replaces = (t: Trip, f: Pick<FlightOption, "id" | "groupKey">) =>
   f.groupKey === OTHER ? undefined : t.flights.find((x) => x.groupKey === f.groupKey && x.id !== f.id && x.booked);
 
+const DETAILS = ["mode", "label", "from", "to", "depart", "arrive", "stops", "priceUsd", "points", "bookOn", "notes", "booked"] as const;
+/** The same ride in between added twice, such as once per person. Counted and shown once. */
+export const twins = (a: FlightOption, b: FlightOption) => a.groupKey === OTHER && b.groupKey === OTHER && DETAILS.every((k) => (a[k] || "") === (b[k] || ""));
+
 /** Picks a flight for its leg. One already booked there is no longer booked. */
 export function pick(t: Trip, f: FlightOption) {
   if (f.groupKey === OTHER) return;

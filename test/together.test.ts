@@ -60,6 +60,16 @@ describe("traveling together", () => {
     expect(t.flights.map((y) => [y.groupKey, y.who])).toEqual([[OTHER, ["b"]]]);
     expect(Object.values(t.locks).filter(Boolean)).toEqual([]);
   });
+  it("shows a ride that was added twice once, charges once, and tidies it up on saving", () => {
+    const t = make([f("x", OTHER), f("y", OTHER), f("z", OTHER, { label: "Bus", depart: "" })]);
+    expect(joined(t, t.flights).map((r) => r.map((x) => x.id))).toEqual([["x", "y"], ["z"]]);
+    expect(sum(costLines(t).lines)).toBe(3000); // two rides, three people
+    bookRide(t, t.flights[1]!, true);
+    expect(t.flights.map((x) => !!x.booked)).toEqual([true, true, false]);
+    saveRide(t, "y", form(t.flights[1]!, { priceUsd: 40 }), OTHER, ["a", "b"], uid);
+    expect(t.flights.map((x) => [x.id, x.priceUsd, x.who])).toEqual([["y", 40, ["a", "b"]], ["z", 500, undefined]]);
+    expect(companions(make([f("x", OTHER), f("y", OTHER, { priceUsd: 1 })]), f("x", OTHER) as FlightOption)).toHaveLength(1);
+  });
   it("saves a new one for each traveler", () => {
     const t = make([]);
     saveRide(t, undefined, form(f("", "") as FlightOption, { booked: true }), "out", ["a", "b"], uid);

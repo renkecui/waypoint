@@ -3,7 +3,7 @@ import { calendarFile } from "./calendar";
 import { startChat } from "./chat";
 import { CloudError, sendReset } from "./cloud";
 import { configured } from "./config";
-import { kindOf } from "./flights";
+import { kindOf, twins } from "./flights";
 import { bookRide, companions, lockedWith, lockRide, removeRide, saveRide, type Way } from "./together";
 import { saveHotel } from "./hotels";
 import { finishGoogle, startGoogle } from "./google";
@@ -450,7 +450,8 @@ function someoneChosen(form: HTMLFormElement): boolean {
 function maySave(t: Trip, id: string | undefined, change: (trip: Trip) => void): boolean {
   const next = structuredClone(t), f = t.flights.find((x) => x.id === id), own = f ? companions(t, f).map((x) => x.id) : [];
   change(next);
-  const lost = t.flights.filter((x) => x.booked && !next.flights.some((y) => y.id === x.id && (y.booked || own.includes(y.id))));
+  const lost = t.flights.filter((x) => x.booked && !next.flights.some((y) => y.id === x.id && (y.booked || own.includes(y.id))))
+    .filter((x) => !t.flights.some((y) => y.id !== x.id && twins(x, y) && next.flights.some((z) => z.id === y.id))); // its double is still there
   return !lost.length || confirm(lost.map((x) => {
     const name = d().travelers.find((p) => x.groupKey.endsWith(`:${p.id}`))?.name, what = `${x.label}${name ? ` for ${name}` : ""}`;
     return own.includes(x.id) ? `${what} is marked as booked. Take them off it anyway?` : `${what} is marked as booked. Switch to this one instead?`;

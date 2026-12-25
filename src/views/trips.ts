@@ -305,7 +305,7 @@ function crewLine(d: AppData, t: Trip, all: FlightOption[]): string {
 }
 /** Tickets differ in price now and then. */
 const samePrice = (all: FlightOption[]) => all.every((x) => x.priceUsd === all[0]!.priceUsd);
-const totalOf = (t: Trip, all: FlightOption[]) => all.reduce((n, x) => n + x.priceUsd * Math.max(1, whoOf(t, x).length), 0);
+const totalOf = (t: Trip, all: FlightOption[]) => (samePrice(all) ? all[0]!.priceUsd * Math.max(1, crewOf(t, all).length) : all.reduce((n, x) => n + x.priceUsd * whoOf(t, x).length, 0));
 const pointsText = (t: Trip, all: FlightOption[], fmt: (n: number) => string) => {
   const n = crewOf(t, all).length;
   return n > 1 && all.every((x) => x.points === all[0]!.points) ? `${fmt(all[0]!.points ?? 0)} each` : fmt(all.reduce((s, x) => s + (x.points ?? 0), 0));

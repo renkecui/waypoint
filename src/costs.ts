@@ -1,4 +1,4 @@
-import { departure, departureDay, isTrain, legTime, OTHER, picked } from "./flights";
+import { departure, departureDay, isTrain, legTime, OTHER, picked, twins } from "./flights";
 import { plannedHotels } from "./hotels";
 import type { FlightOption, Trip } from "./model";
 
@@ -41,7 +41,12 @@ export function costLines(t: Trip): { lines: CostLine[]; undecided: string[] } {
       const f = picked(t, key);
       if (f) addFlight(f, [x.travelerId], legTime(t, key));
     }
-  for (const f of t.flights) if (f.groupKey === OTHER) addFlight(f, payers(t, f.who), departure(t, f));
+  const others = t.flights.filter((f) => f.groupKey === OTHER);
+  others.forEach((f, i) => {
+    // Someone on the same ride twice pays once.
+    const all = payers(t, f.who), before = others.slice(0, i).filter((x) => twins(x, f)).flatMap((x) => payers(t, x.who)), who = all.filter((id) => !before.includes(id));
+    if (who.length || !all.length) addFlight(f, who, departure(t, f));
+  });
 
   const undecided: string[] = [];
   const end = departure(t, { groupKey: "ret:", depart: t.endDate });

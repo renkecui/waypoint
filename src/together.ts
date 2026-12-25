@@ -1,5 +1,5 @@
 import { payers } from "./costs";
-import { find, flightTimes, OTHER, pick, picked, removeFlight, saveFlight, setBooked, toggleLock } from "./flights";
+import { find, flightTimes, OTHER, pick, picked, removeFlight, saveFlight, setBooked, toggleLock, twins } from "./flights";
 import type { FlightOption, Trip } from "./model";
 
 /*
@@ -21,13 +21,13 @@ export function rideKey(t: Trip, f: FlightOption): string {
 
 const isPicked = (t: Trip, f: FlightOption) => f.groupKey === OTHER || picked(t, f.groupKey)?.id === f.id;
 
-/** Everyone's entries for the ride `f` is on, `f` first, one per person. Picked entries go together, and so do options. */
+/** Everyone's entries for the ride `f` is on, `f` first, one per person unless it was added twice. Picked entries go together, and so do options. */
 export function companions(t: Trip, f: FlightOption): FlightOption[] {
   const out = [f], who = new Set(whoOf(t, f)), key = rideKey(t, f), on = isPicked(t, f);
   for (const x of t.flights) {
     if (x.id === f.id || wayOf(x) !== wayOf(f) || isPicked(t, x) !== on || rideKey(t, x) !== key) continue;
     const w = whoOf(t, x);
-    if (!w.length || w.some((id) => who.has(id))) continue;
+    if (!w.length || (w.some((id) => who.has(id)) && !out.some((y) => twins(x, y)))) continue;
     out.push(x);
     w.forEach((id) => who.add(id));
   }
