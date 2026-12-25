@@ -1,6 +1,6 @@
 import { AIRPORTS, CITIES, findCity } from "../data/places";
 import { programById } from "../data/programs";
-import { OTHER, picked } from "../flights";
+import { byDeparture, departure, legTime, OTHER, picked } from "../flights";
 import type { AppData, FlightOption, Member, SharedTrip, Traveler, Trip, TripCity } from "../model";
 import { addDays, cityColor, coverArt, days, esc, fmtDate, fmtK, fmtNum, fmtRange, seedOf, uid, weekdays, today } from "../ui";
 import { landmarkArt, landmarkFor } from "../landmarks";
@@ -303,15 +303,15 @@ const bookedBox = (o: FlightOption | undefined, ro: boolean, where: string) =>
   planeBox(o ? `data-action="booked" data-id="${esc(o.id)}" data-where="${where}" ${o.booked ? "checked" : ""} ${ro ? "disabled" : ""}` : "disabled");
 
 function flightChecklist(t: Trip, groups: ReturnType<typeof groupsFor>, ro: boolean): string {
-  const rows = groups.flatMap((g): { title: string; o?: FlightOption }[] =>
-    g.key === OTHER ? t.flights.filter((f) => f.groupKey === OTHER).map((o) => ({ title: o.from && o.to ? `${o.from} → ${o.to}` : g.title, o })) : [{ title: g.title, o: picked(t, g.key) }]);
+  const rows = groups.flatMap((g): { title: string; o?: FlightOption; at: number }[] =>
+    g.key === OTHER ? t.flights.filter((f) => f.groupKey === OTHER).map((o) => ({ title: o.from && o.to ? `${o.from} → ${o.to}` : g.title, o, at: departure(t, o) })) : [{ title: g.title, o: picked(t, g.key), at: legTime(t, g.key) }]).sort((a, b) => a.at - b.at);
   const n = rows.filter((r) => r.o?.booked).length;
   return `<div class="card fcheck"><div class="row-h"><h3>Flight checklist</h3><span class="chip${n === rows.length ? " ok" : ""}">${n} / ${rows.length} booked</span></div>
     <ul>${rows.map(({ title, o }) => `<li><label${o ? "" : ' class="off"'}>${bookedBox(o, ro, "list")}<span><b>${esc(title)}</b><small>${o ? esc([o.label, o.depart].filter(Boolean).join(" · ")) : "No flight locked in yet"}</small></span></label></li>`).join("")}</ul></div>`;
 }
 
 export function flightsTab(d: AppData, t: Trip, ro = false): string {
-  const groups = groupsFor(d, t).filter((g) => g.key !== OTHER || t.flights.some((f) => f.groupKey === OTHER));
+  const groups = groupsFor(d, t).filter((g) => g.key !== OTHER || t.flights.some((f) => f.groupKey === OTHER)).sort((a, b) => legTime(t, a.key) - legTime(t, b.key));
   const add = ro ? "" : `<button class="btn" data-action="add-flight">+ Add flight</button>`;
   if (!groups.length) return `<div class="empty card"><h2>No flights yet</h2>${add}</div>`;
   const max = Math.max(t.budget.capPerTicketUsd, ...t.flights.map((f) => f.priceUsd)) * 1.05 || 1;
@@ -327,7 +327,7 @@ export function flightsTab(d: AppData, t: Trip, ro = false): string {
     <div class="legend"><span><i class="lg tgt"></i>$${t.budget.targetPerTicketUsd} target</span><span><i class="lg cap"></i>$${t.budget.capPerTicketUsd} cap</span><span><i class="lg on"></i>locked</span><span>Max ${t.budget.maxConnections} connection${t.budget.maxConnections === 1 ? "" : "s"}</span></div>
     <div class="groups">${groups
       .map((g) => {
-        const opts = t.flights.filter((f) => f.groupKey === g.key).sort((a, b) => a.priceUsd - b.priceUsd);
+        const opts = t.flights.filter((f) => f.groupKey === g.key).sort(byDeparture(t));
         const lk = picked(t, g.key)?.id;
         const all = showAll(g.key) || !lk;
         const rows = opts
@@ -361,8 +361,8 @@ export function flightForm(d: AppData, t: Trip, groupKey?: string, f?: FlightOpt
       <div class="grid2">
         <label><span>From</span><input name="from" list="airports" maxlength="3" pattern="[A-Za-z]{3}" value="${esc(f?.from ?? g.from)}"></label>
         <label><span>To</span><input name="to" list="airports" maxlength="3" pattern="[A-Za-z]{3}" value="${esc(f?.to ?? g.to)}"></label>
-        <label><span>Departs (local)</span><input name="depart" maxlength="40" value="${esc(f?.depart ?? "")}" placeholder="Fri 12:55 AM"></label>
-        <label><span>Arrives (local)</span><input name="arrive" maxlength="40" value="${esc(f?.arrive ?? "")}" placeholder="Sat 5:15 AM"></label>
+        <label><span>Departs (local)</span><input name="depart" maxlength="40" value="${esc(f?.depart ?? "")}" placeholder="Fri 4/9 12:55 AM"></label>
+        <label><span>Arrives (local)</span><input name="arrive" maxlength="40" value="${esc(f?.arrive ?? "")}" placeholder="Sat 4/10 5:15 AM"></label>
         <label><span>Stops</span><input name="stops" type="number" min="0" max="5" value="${f?.stops ?? 0}"></label>
         <label><span>Price ($)</span><input name="priceUsd" type="number" min="0" required value="${f?.priceUsd ?? ""}"></label>
         <label><span>Points (optional)</span><input name="points" type="number" min="0" value="${f?.points ?? ""}"></label>

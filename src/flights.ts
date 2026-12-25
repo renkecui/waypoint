@@ -48,3 +48,47 @@ export function removeFlight(t: Trip, id: string) {
   t.flights = t.flights.filter((f) => f.id !== id);
   unlock(t, id);
 }
+
+const DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+const DAY = 1440;
+const dayNo = (iso: string) => Math.round(Date.parse(`${iso}T00:00:00Z`) / 864e5);
+
+/**
+ * When a flight leaves, in minutes, for sorting only. Departure times are free text such as
+ * "Fri 4/9 12:55 AM" or "12:55 AM Fri". A weekday alone means the one closest to the start
+ * of the trip, or to its end on the way home; other flights take the first one in the trip.
+ * Without a time it goes after the day's timed flights, without a day after everything on that leg.
+ */
+export function departure(t: Trip, f: Pick<FlightOption, "groupKey" | "depart">): number {
+  const s = f.depart.toLowerCase();
+  const start = dayNo(t.startDate || "2001-01-01"), end = t.endDate ? dayNo(t.endDate) : start + (t.durationDays ?? 1) - 1;
+  const near = f.groupKey.startsWith("out:") ? start : end;
+
+  const iso = s.match(/\b(\d{4})-(\d\d?)-(\d\d?)\b/), us = s.match(/\b(\d\d?)\/(\d\d?)\b/);
+  const name = MONTHS.join("|"), md = s.match(new RegExp(`\\b(${name})[a-z]*\\.? (\\d\\d?)\\b(?!:)`)), dm = s.match(new RegExp(`\\b(\\d\\d?) (${name})`));
+  const month = iso ? +iso[2]! : us ? +us[1]! : md ? MONTHS.indexOf(md[1]!) + 1 : dm ? MONTHS.indexOf(dm[2]!) + 1 : 0;
+  const date = +(iso?.[3] ?? us?.[2] ?? md?.[2] ?? dm?.[1] ?? 0);
+  const week = DAYS.findIndex((x) => new RegExp(`\\b${x}`).test(s));
+
+  let day: number | undefined;
+  if (month >= 1 && month <= 12 && date >= 1 && date <= 31) {
+    const y = new Date(start * 864e5).getUTCFullYear();
+    const on = (year: number) => Date.UTC(year, month - 1, date) / 864e5;
+    // No year given: the one closest to the trip, so New Year trips work.
+    day = iso ? on(+iso[1]!) : [y - 1, y, y + 1].map(on).sort((a, b) => Math.abs(a - near) - Math.abs(b - near))[0]!;
+  } else if (week >= 0) {
+    const from = f.groupKey === OTHER ? start : near - 3;
+    day = from + ((((week - 4 - from) % 7) + 7) % 7); // day 0 was a Thursday
+  }
+
+  const h12 = s.match(/\b(\d\d?)(?::(\d\d))? ?([ap])\.?m\b/), h24 = s.match(/\b(\d\d?):(\d\d)\b/);
+  const time = h12 ? (+h12[1]! % 12) * 60 + +(h12[2] ?? 0) + (h12[3] === "p" ? 720 : 0) : h24 ? +h24[1]! * 60 + +h24[2]! : DAY - 1;
+  return (day ?? near + 7) * DAY + time;
+}
+
+export const byDeparture = (t: Trip) => (a: FlightOption, b: FlightOption) => departure(t, a) - departure(t, b) || a.priceUsd - b.priceUsd;
+
+/** Where a leg goes in the list: its picked flight, else its first option, else the start or end of the trip. */
+export const legTime = (t: Trip, key: string) =>
+  departure(t, picked(t, key) ?? t.flights.filter((f) => f.groupKey === key).sort(byDeparture(t))[0] ?? { groupKey: key, depart: key.startsWith("out:") ? t.startDate : t.endDate });
