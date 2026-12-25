@@ -57,6 +57,9 @@ The site is public, but trips are not:
 2. Publish the rules: `npx firebase-tools deploy --only firestore:rules --project <id>`
 3. Register a web app and put its project ID and API key in `src/config.ts`. Both are public
    values; the rules are what protect the data.
+   In Google Cloud (APIs & Services > Credentials), limit the key to the site's origin, such as
+   `https://<user>.github.io/*`, plus `https://<project>.firebaseapp.com/*` for the password reset
+   page and `http://localhost:5173/*` for `npm run dev`. Also limit it to the Identity Toolkit, Token Service and Cloud Firestore APIs.
 4. For Google login, turn on the Google provider, add the site's exact address as an authorized
    redirect URI on its web client, and put the client ID in `src/config.ts`.
 5. To stop strangers signing up, turn off new sign-ups in the Firebase console once everyone

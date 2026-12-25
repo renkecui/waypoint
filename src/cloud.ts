@@ -32,7 +32,9 @@ export class CloudError extends Error {
 async function call(url: string, init: RequestInit): Promise<Record<string, any>> {
   let res: Response;
   try {
-    res = await fetch(url, { ...init, cache: "no-store", credentials: "omit" });
+    // The page sends no referrer, but the API key only accepts calls from this site, so Google
+    // is told the site's address (not the page's path).
+    res = await fetch(url, { ...init, cache: "no-store", credentials: "omit", referrerPolicy: "origin" });
   } catch {
     throw new CloudError("NETWORK");
   }
