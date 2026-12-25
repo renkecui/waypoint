@@ -29,7 +29,7 @@ const account = (a: Record<string, unknown>): LoyaltyAccount => ({
   updated: date(a.updated),
 });
 
-export const isShareId = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{40}$/.test(v);
+export const isShareId = (v: unknown): v is string => typeof v === "string" && /^([0-9a-f]{40}|[2-9a-km-np-z]{10})$/.test(v);
 
 export const traveler = (t: Record<string, unknown>): Traveler => ({
   id: id(t.id),

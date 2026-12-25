@@ -3,7 +3,7 @@ import { CloudError, sendReset } from "./cloud";
 import { configured } from "./config";
 import { finishGoogle, startGoogle } from "./google";
 import { sampleData } from "./data/sample";
-import { newShareId, shareLink } from "./share";
+import { newShareId, shareCode, shareLink, sharePath } from "./share";
 import { store } from "./store";
 import { download, $, uid } from "./ui";
 import { accountPage, loginPage, STATUS, type LoginMode } from "./views/account";
@@ -22,6 +22,7 @@ let after = "#/trips";
 /** The page to show. On the owner's side a share link is simply their own trip. */
 const route = (): string[] => {
   const r = location.hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent);
+  if (r[0] === "shared" && r[1]) r[1] = shareCode(r[1]);
   const own = r[0] === "shared" && d().trips.find((t) => t.shareId && t.shareId === r[1]);
   return own ? ["trips", own.id, ...r.slice(2)] : r;
 };
@@ -89,7 +90,7 @@ function render(): void {
     else if (t && sub === "edit") (html = tripForm(d(), t)), (title = `Edit ${t.title}`);
     else if (t) {
       // A shared trip's address is its share link, so copying it from the browser works too.
-      if (t.shareId) history.replaceState(null, "", `#/shared/${t.shareId}${sub ? `/${sub}` : ""}`);
+      if (t.shareId) history.replaceState(null, "", `${sharePath(t.title, t.shareId)}${sub ? `/${sub}` : ""}`);
       html = tripPage(d(), t, tabOf(sub));
       title = t.title;
     } else if (id) {
@@ -410,7 +411,7 @@ document.addEventListener("click", async (e) => {
     }
     case "share-copy": {
       if (!t?.shareId) return;
-      const url = shareLink(t.shareId);
+      const url = shareLink(t.title, t.shareId);
       try {
         if ("share" in navigator) await navigator.share({ title: t.title, url });
         else {

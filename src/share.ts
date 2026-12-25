@@ -1,9 +1,26 @@
 import type { AppData, Trip } from "./model";
 import { appData, isShareId } from "./validate";
 
-/** Unguessable: whoever logs in and has this id can ask to join the trip. */
-export const newShareId = () => [...crypto.getRandomValues(new Uint8Array(20))].map((b) => b.toString(16).padStart(2, "0")).join("");
-export const shareLink = (id: string) => `${location.origin}${location.pathname}#/shared/${id}`;
+const LETTERS = "23456789abcdefghijkmnpqrstuvwxyz"; // 32, without the easily confused 0, 1, l and o
+
+/** Random code (50 bits). Whoever logs in and has it can ask to join; the creator still has to confirm them. */
+export const newShareId = () => [...crypto.getRandomValues(new Uint8Array(10))].map((b) => LETTERS[b % 32]).join("");
+
+/** "Asia Trip with Friends 2027" becomes "asia-trip-with". Only there so people can tell links apart. */
+const shortTitle = (title: string) => {
+  const words = title.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().match(/[a-z0-9]+/g) ?? [];
+  let out = "";
+  for (const w of words) {
+    const next = out ? `${out}-${w}` : w.slice(0, 20);
+    if (next.length > 20) break;
+    out = next;
+  }
+  return out;
+};
+export const sharePath = (title: string, id: string) => `#/shared/${[shortTitle(title), id].filter(Boolean).join("-")}`;
+export const shareLink = (title: string, id: string) => `${location.origin}${location.pathname}${sharePath(title, id)}`;
+/** The code at the end of a link. The title before it doesn't matter, so renaming a trip breaks nothing. */
+export const shareCode = (part = "") => part.split("-").pop()!;
 
 /** What confirmed people get: the trip, but no points, member numbers, profile notes or PTO. */
 export function sharedCopy(d: AppData, t: Trip): string {

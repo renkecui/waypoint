@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { invitation, newShareId, readShared, shareChanges, sharedCopy } from "../src/share";
+import { invitation, newShareId, readShared, shareChanges, shareCode, sharedCopy, sharePath } from "../src/share";
 import { appData, isShareId } from "../src/validate";
 
 const id = newShareId();
@@ -18,6 +18,21 @@ test("the shared copy leaves out points, member numbers, profile notes and every
   const v = readShared(json);
   expect(v.trips.map((t) => t.title)).toEqual(["Trip"]);
   expect(v.travelers.map((t) => t.name)).toEqual(["Ada"]);
+});
+test("links are a short title and a code, and only the code counts", () => {
+  expect(newShareId()).toMatch(/^[2-9a-km-np-z]{10}$/);
+  const path = (t: string, c = id) => sharePath(t, c).replace("#/shared/", "").replace(c, "CODE");
+  expect(path("Asia 2027")).toBe("asia-2027-CODE");
+  expect(path("  Été à Zürich! ")).toBe("ete-a-zurich-CODE");
+  expect(path("Asia Trip with All Our Friends 2027")).toBe("asia-trip-with-all-CODE");
+  expect(path("Supercalifragilisticexpialidocious")).toBe("supercalifragilistic-CODE");
+  expect(path("首尔")).toBe("CODE");
+  const old = "0123456789abcdef0123456789abcdef01234567";
+  for (const c of [id, old]) {
+    expect(isShareId(c)).toBe(true);
+    for (const part of [c, `asia-2027-${c}`, `renamed-${c}`]) expect(shareCode(part)).toBe(c);
+  }
+  expect(isShareId("abc")).toBe(false);
 });
 test("the invitation only has the title, dates and who's going", () => {
   const d = make(id), t = d.trips[0]!;

@@ -35,7 +35,7 @@ service cloud.firestore {
     match /shares/{id} {
       allow get: if request.auth != null && (resource.data.owner == request.auth.uid
         || get(/databases/$(database)/documents/shares/$(id)/members/$(request.auth.uid)).data.status == 'confirmed');
-      allow create: if request.auth != null && id.size() == 40 && validCopy();
+      allow create: if request.auth != null && id.matches('^([0-9a-f]{40}|[2-9a-km-np-z]{10})$') && validCopy();
       allow update: if request.auth != null && resource.data.owner == request.auth.uid && validCopy();
       allow delete: if request.auth != null && resource.data.owner == request.auth.uid;
 

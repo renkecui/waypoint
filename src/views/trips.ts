@@ -4,7 +4,7 @@ import type { AppData, FlightOption, Member, SharedTrip, Traveler, Trip, TripCit
 import { addDays, cityColor, coverArt, days, esc, fmtDate, fmtK, fmtNum, fmtRange, seedOf, uid, weekdays, today } from "../ui";
 import { landmarkArt, landmarkFor } from "../landmarks";
 import { routeMap } from "../map";
-import { shareLink } from "../share";
+import { shareLink, sharePath } from "../share";
 import { trip as cleanTrip } from "../validate";
 import { avatar } from "./travelers";
 
@@ -27,7 +27,7 @@ const when = (t: Trip) => (t.startDate ? fmtRange(t.startDate, t.endDate) : `${t
 export type Standing = "invited" | "pending" | "confirmed" | "off";
 const STANDING: Record<Standing, string> = { invited: "Invitation", pending: "Waiting to be confirmed", confirmed: "Shared with you", off: "No longer shared" };
 
-const sharedCard = (x: SharedTrip, s?: Standing) => `<div class="shared-card"><a class="trip-card" href="#/shared/${esc(x.id)}">
+const sharedCard = (x: SharedTrip, s?: Standing) => `<div class="shared-card"><a class="trip-card" href="${esc(sharePath(x.title, x.id))}">
         <div class="trip-art">${coverArt([0, 1, 2, 3].map(cityColor), seedOf(x.id))}<span class="chip${s === "invited" ? " warn" : ""}">${s ? STANDING[s] : "Shared"}</span></div>
         <div class="trip-body"><h2>${esc(x.title)}</h2><p class="muted">${esc(x.startDate ? fmtRange(x.startDate, x.endDate) : "Dates not set")}</p></div></a>
         <button class="icon" data-action="forget-share" data-id="${esc(x.id)}" aria-label="Remove ${esc(x.title)} from your trips">✕</button></div>`;
@@ -183,7 +183,7 @@ const ICON = {
 
 /** `viewing` is the share id when this is someone else's trip: same pages, nothing to change. */
 export function tripPage(d: AppData, t: Trip, tab: TripTab, viewing?: string, as = ""): string {
-  const ro = !!viewing, base = ro ? `#/shared/${viewing}` : `#/trips/${esc(t.id)}`;
+  const ro = !!viewing, base = ro ? sharePath(t.title, viewing) : `#/trips/${esc(t.id)}`;
   const people = byId(d);
   const nights = t.cities.reduce((n, c) => n + c.nights, 0);
   const locals = t.cities.map((c) => c.local ?? c.name);
@@ -446,7 +446,7 @@ export function invitePage(invite: AppData, me: Member | null): string {
 }
 
 export function shareDialog(t: Trip, saved: boolean): string {
-  const link = t.shareId ? shareLink(t.shareId) : "";
+  const link = t.shareId ? shareLink(t.title, t.shareId) : "";
   return `<div class="fd-h"><h3>Share trip</h3><button class="x" data-action="close" aria-label="Close">✕</button></div>
     <div class="fd-b form share-b">${
       link
