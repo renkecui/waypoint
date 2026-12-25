@@ -3,14 +3,14 @@ import { CloudError, sendReset } from "./cloud";
 import { configured } from "./config";
 import { finishGoogle, startGoogle } from "./google";
 import { sampleData } from "./data/sample";
-import { newShareId, shareCode, shareLink, sharePath } from "./share";
+import { admit, memberName, newPerson, newShareId, shareCode, shareLink, sharePath } from "./share";
 import { store } from "./store";
 import { download, $, uid } from "./ui";
 import { accountPage, loginPage, STATUS, type LoginMode } from "./views/account";
 import { accountRowHtml, readTravelerForm, travelerForm, travelerProfile, travelersList } from "./views/travelers";
 import type { AppData, Member, Trip } from "./model";
 import { isShareId } from "./validate";
-import { cityRowHtml, flightDetail, flightForm, invitePage, memberList, readFlightForm, readTripForm, requestDialog, requestList, shareDialog, travelerRowHtml, TRIP_TABS, tripForm, tripPage, tripsList, travelerName, type Standing, type TripTab } from "./views/trips";
+import { cityRowHtml, flightDetail, flightForm, invitePage, memberList, readFlightForm, readTripForm, requestDialog, requestList, shareDialog, travelerRowHtml, TRIP_TABS, tripForm, tripPage, tripsList, type Standing, type TripTab } from "./views/trips";
 
 const app = $("#app");
 const dlg = $<HTMLDialogElement>("#dlg");
@@ -77,7 +77,7 @@ function render(): void {
   } else if (section === "shared") {
     setNav("trips");
     const v = shared.id === id ? shared.data : undefined;
-    if (v) (html = tripPage(v, v.trips[0]!, tabOf(sub), id, travelerName(v, shared.me?.traveler ?? ""))), (title = v.trips[0]!.title);
+    if (v) (html = tripPage(v, v.trips[0]!, tabOf(sub), id, shared.me ? memberName(v, shared.me) : "")), (title = v.trips[0]!.title);
     else if (shared.id === id && shared.invite) (html = invitePage(shared.invite, shared.changing ? null : shared.me ?? null)), (title = shared.invite.trips[0]!.title);
     else if (shared.id === id && shared.state === "off") html = notice("This link isn't active", "Ask for a new one if you still need to see the trip.", `<a class="btn" href="#/trips">Your trips</a>`);
     else if (shared.id === id && shared.state === "failed") html = notice("Couldn't load the trip", "", `<button class="btn" data-action="retry-share">Try again</button>`);
@@ -159,6 +159,31 @@ async function refreshPeople() {
 
 const asks = () => d().trips.flatMap((trip) => (members.get(trip.shareId ?? "") ?? []).filter((m) => !m.confirmed).map((m) => ({ trip, m })));
 
+/** Accepts someone as this traveler, or changes who an accepted person is. */
+async function acceptAs(share: string, m: Member, traveler: string) {
+  const as = { ...m, traveler }, name = memberName(d(), as);
+  if (!name) return flash("Choose which traveler they are first.");
+  try {
+    await store.confirm(share, as);
+    await store.update((data) => admit(data, share, as));
+    await store.sync();
+    flash(m.confirmed ? `${m.email} is now ${name}.` : `${name} can now see the trip.`);
+  } catch (err) {
+    flash((err as CloudError).code === "NETWORK" ? "No connection. Try again." : "Something changed on their side. Check it and try again.");
+  }
+  await refreshPeople();
+  drawn.clear(); // put a failed choice back
+  showMembers();
+}
+
+/** Redraws a list only when it changed, so a choice being made isn't reset. */
+const drawn = new Map<string, string>();
+function draw(box: Element, html: string) {
+  if (drawn.get(box.id) === html && box.querySelector("ul")) return;
+  drawn.set(box.id, html);
+  box.innerHTML = html;
+}
+
 /** Updates the bell and any open list of people. */
 function showMembers() {
   const waiting = asks(), bell = $("#bell"), count = $(".count", bell);
@@ -166,9 +191,9 @@ function showMembers() {
   count.hidden = !waiting.length;
   count.textContent = String(waiting.length);
   const open = document.querySelector("#requests");
-  if (open) open.innerHTML = requestList(d(), waiting);
+  if (open) draw(open, requestList(d(), waiting));
   const box = document.querySelector<HTMLElement>("#members"), list = members.get(box?.dataset.share ?? "");
-  if (box && list) box.innerHTML = memberList(d(), box.dataset.share!, list);
+  if (box && list) draw(box, memberList(d(), box.dataset.share!, list));
 }
 
 async function openShareDialog(t: Trip) {
@@ -211,14 +236,16 @@ document.addEventListener("submit", async (e) => {
   const [, id] = route();
   switch (form.id) {
     case "invite-form": {
-      const pick = new FormData(form).get("traveler"), button = form.querySelector("button")!;
+      const fd = new FormData(form), pick = fd.get("traveler"), button = form.querySelector("button")!;
       if (pick === null || !id) return;
+      const name = String(fd.get("name") ?? "").trim();
+      if (pick === "new" && !name) return $("[name=name]", form).focus();
       button.disabled = true;
       try {
-        await store.join(id, String(pick));
+        await store.join(id, pick === "new" ? newPerson(name) : String(pick));
       } catch (err) {
         button.disabled = false;
-        return flash((err as CloudError).code === "NETWORK" ? "No connection. Try again." : "Couldn't accept. Reload and try again.");
+        return flash((err as CloudError).code === "NETWORK" ? "No connection. Try again." : "Couldn't send your request. Reload and try again.");
       }
       shared.changing = undefined;
       await loadShared(id);
@@ -442,9 +469,10 @@ document.addEventListener("click", async (e) => {
       const share = el.dataset.share!, m = members.get(share)?.find((x) => x.uid === el.dataset.uid);
       if (!m) return;
       if (action === "member-no" && m.confirmed && !confirm(`Remove ${m.email}? They won't be able to see the trip anymore.`)) return;
+      if (action === "member-ok") return acceptAs(share, m, el.closest("li")!.querySelector("select")!.value);
       try {
-        await (action === "member-ok" ? store.confirm(share, m) : store.remove(share, m.uid));
-        flash(action === "member-ok" ? `${m.email} can now see the trip.` : m.confirmed ? "Removed." : "Declined.");
+        await store.remove(share, m.uid);
+        flash( m.confirmed ? "Removed." : "Declined.");
       } catch (err) {
         flash((err as CloudError).code === "NETWORK" ? "No connection. Try again." : "Their answer changed. Check it and try again.");
       }
@@ -479,7 +507,7 @@ document.addEventListener("click", async (e) => {
       return;
     case "add-old": {
       const text = store.oldData();
-      if (!text || !(await addBackup(text, "These trips are encrypted. Enter the passphrase you used before:"))) return;
+      if (!text || !(await addBackup(text))) return;
       await store.sync();
       // Only clear the old copy once the account has it.
       if (!store.unsaved) store.removeOldData();
@@ -515,6 +543,12 @@ document.addEventListener("change", async (e) => {
     });
     return rerender();
   }
+  if (el.dataset.action === "member-as") {
+    // Before accepting it's just a choice; the Accept button uses it.
+    const share = el.dataset.share!, m = members.get(share)?.find((x) => x.uid === el.dataset.uid);
+    if (m?.confirmed) await acceptAs(share, m, el.value);
+    return;
+  }
   if (el.dataset.action === "pick-traveler") {
     const home = (el as unknown as HTMLSelectElement).selectedOptions[0]?.dataset.home ?? "";
     const row = el.closest("[data-row]");
@@ -526,7 +560,7 @@ document.addEventListener("change", async (e) => {
   if (el.dataset.action === "import" && el.files?.[0]) {
     const text = await el.files[0].text();
     el.value = "";
-    if (await addBackup(text, "This backup is encrypted. Enter its passphrase:")) go("#/trips");
+    if (await addBackup(text)) go("#/trips");
   }
 });
 
@@ -546,18 +580,9 @@ dlg.addEventListener("click", (e) => {
   if (e.target === dlg) dlg.close();
 });
 
-async function addBackup(text: string, ask: string): Promise<boolean> {
+async function addBackup(text: string): Promise<boolean> {
   try {
-    let data;
-    try {
-      data = await store.parseBackup(text);
-    } catch (err) {
-      if ((err as Error).message !== "NEEDS_PASSPHRASE") throw err;
-      const pass = prompt(ask);
-      if (!pass) return false;
-      data = await store.parseBackup(text, pass);
-    }
-    const n = await store.add(data);
+    const n = await store.add(store.parseBackup(text));
     flash(n ? `Added ${n} trip${n === 1 ? "" : "s"}.` : "You already have all of these trips.");
     return true;
   } catch (err) {

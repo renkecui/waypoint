@@ -510,3 +510,7 @@ dialog#dlg:has(.share-b) { width: min(380px, calc(100vw - 24px)); }
 @media (max-width: 440px) { body:not(.logged-out) .logo span { display: none; } .bell { margin-left: 6px; } }
 #share-link { cursor: pointer; text-overflow: ellipsis; }
 .toast[popover] { inset: auto auto 24px 50%; margin: 0; border: 0; }
+.picks:not(:has([value="new"]:checked)) .pick-name { display: none; }
+.as { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 14px; }
+.as select { flex: 1; min-width: 0; max-width: 220px; padding: 8px 10px; font: inherit; color: var(--ink); background: var(--paper, #f3ebe0); border: 1.5px solid var(--line); border-radius: 12px; }
+.tab-acts { margin: 0 0 16px; text-align: right; }

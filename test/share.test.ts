@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
-import { invitation, newShareId, readShared, shareChanges, shareCode, sharedCopy, sharePath } from "../src/share";
+import { admit, invitation, isOn, memberName, newPerson, newShareId, readShared, shareChanges, shareCode, sharedCopy, sharePath } from "../src/share";
 import { appData, isShareId } from "../src/validate";
+import type { Member } from "../src/model";
 
 const id = newShareId();
 const make = (shareId?: string, title = "Trip") =>
@@ -48,4 +49,24 @@ test("copies follow the trip, and only when it changed", () => {
   expect(shareChanges(make(id), make(id))).toEqual([]);
   expect(shareChanges(make(id), make(id, "New"))[0]!.json).toContain("New");
   expect(shareChanges(make(id), make())).toEqual([{ id, json: null }]);
+});
+
+const person = (traveler: string): Member => ({ uid: "u1", email: "x@example.com", verified: true, traveler, confirmed: true, at: "", version: "" });
+test("accepted people are travelers on the trip", () => {
+  const d = make(id), t = d.trips[0]!, there = shareChanges(make(), d)[0]!;
+  expect(there.people).toEqual(["p1"]);
+  expect(isOn(d, person("p1"), t)).toBe(true);
+  expect(isOn(d, person("p2"), t)).toBe(false);
+  expect(isOn(readShared(there.invite!), person("p2"))).toBe(false);
+  admit(d, id, person("p1"));
+  expect(t.travelers).toHaveLength(1);
+  const m = person(newPerson(" Bo "));
+  expect([memberName(d, m), isOn(d, m, t)]).toEqual(["Bo", false]);
+  admit(d, id, m);
+  admit(d, id, m);
+  expect(t.travelers.map((x) => x.travelerId)).toEqual(["p1", "m-u1"]);
+  expect([memberName(d, m), isOn(d, m, t)]).toEqual(["Bo", true]);
+  expect(isOn(readShared(shareChanges(make(), d)[0]!.invite!), m)).toBe(true);
+  admit(d, id, person("gone"));
+  expect([t.travelers.length, memberName(d, person("gone"))]).toEqual([2, ""]);
 });

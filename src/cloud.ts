@@ -109,19 +109,22 @@ export async function read(s: Session): Promise<Remote | null> {
   }
 }
 
-async function getJson(s: Session, path: string): Promise<string | null> {
+async function getFields(s: Session, path: string): Promise<Record<string, any> | null> {
   const headers = { Authorization: `Bearer ${await token(s)}` };
   try {
-    return (await call(`${DOCS}/${path}`, { headers })).fields?.json?.stringValue ?? null;
+    return (await call(`${DOCS}/${path}`, { headers })).fields ?? {};
   } catch (e) {
     if (e instanceof CloudError && e.status === 404) return null;
     throw e;
   }
 }
 /** What a share link opens, or null when the link is off. */
-export const readInvite = (s: Session, id: string) => getJson(s, `invites/${id}`);
-/** The whole trip. Only works for its owner and confirmed people. */
-export const readShare = (s: Session, id: string) => getJson(s, `shares/${id}`);
+export const readInvite = async (s: Session, id: string): Promise<string | null> => (await getFields(s, `invites/${id}`))?.json?.stringValue ?? null;
+/** The whole trip. Only works for its owner and accepted travelers. `people`: whether it says who's going. */
+export async function readShare(s: Session, id: string): Promise<{ json: string; people: boolean } | null> {
+  const f = await getFields(s, `shares/${id}`);
+  return f?.json ? { json: f.json.stringValue ?? "{}", people: !!f.people } : null;
+}
 
 async function commit(s: Session, writes: object[]): Promise<Record<string, any>> {
   const headers = { Authorization: `Bearer ${await token(s)}`, "Content-Type": "application/json" };
@@ -139,7 +142,7 @@ const member = (x: Record<string, any>): Member => ({
   version: String(x.updateTime ?? ""),
 });
 
-/** Everyone who accepted an invitation to a trip this account shares. */
+/** Everyone who asked to join a trip this account shares. */
 export async function readMembers(s: Session, id: string): Promise<Member[]> {
   const r = await call(`${DOCS}/shares/${id}/members?pageSize=300`, { headers: { Authorization: `Bearer ${await token(s)}` } });
   return (r.documents ?? []).map(member);
@@ -157,7 +160,7 @@ export async function readMembership(s: Session, id: string): Promise<Member | n
 
 const NOW = [{ fieldPath: "at", setToServerValue: "REQUEST_TIME" }];
 
-/** Accepts an invitation as one of the travelers. */
+/** Asks to join a trip as one of its travelers. */
 export async function join(s: Session, id: string, traveler: string) {
   // The rules compare these with the login token, so take them from there.
   const part = (await token(s)).split(".")[1]!.replace(/-/g, "+").replace(/_/g, "/");
@@ -170,9 +173,9 @@ export async function join(s: Session, id: string, traveler: string) {
 export const seen = (s: Session, id: string) =>
   commit(s, [{ update: { name: memberName(id, s.uid), fields: {} }, updateMask: { fieldPaths: [] }, updateTransforms: NOW, currentDocument: { exists: true } }]);
 
-/** Fails if they changed their answer since the owner's list was loaded. */
+/** Accepts someone as `m.traveler`. Fails if they changed their answer since the owner's list was loaded. */
 export const confirmMember = (s: Session, id: string, m: Member) =>
-  commit(s, [{ update: { name: memberName(id, m.uid), fields: { status: { stringValue: "confirmed" } } }, updateMask: { fieldPaths: ["status"] }, currentDocument: { updateTime: m.version } }]);
+  commit(s, [{ update: { name: memberName(id, m.uid), fields: { status: { stringValue: "confirmed" }, traveler: { stringValue: m.traveler } } }, updateMask: { fieldPaths: ["status", "traveler"] }, currentDocument: { updateTime: m.version } }]);
 
 export const removeMember = (s: Session, id: string, uid: string) => commit(s, [{ delete: memberName(id, uid) }]);
 
@@ -203,7 +206,10 @@ const shareWrites = (s: Session, x: ShareChange) =>
   Object.entries({ shares: x.json, invites: x.json && (x.invite ?? "{}") }).map(([kind, json]) =>
     json === null
       ? { delete: `${ROOT}/${kind}/${x.id}` }
-      : { update: { name: `${ROOT}/${kind}/${x.id}`, fields: { owner: { stringValue: s.uid }, json: { stringValue: json } } } });
+      : { update: { name: `${ROOT}/${kind}/${x.id}`, fields: {
+          owner: { stringValue: s.uid }, json: { stringValue: json },
+          ...(kind === "shares" ? { people: { arrayValue: { values: (x.people ?? []).map((p) => ({ stringValue: p })) } } } : {}),
+        } } });
 
 /** Deletes the login first: Firebase refuses that when the login is old, and then nothing is lost. */
 export async function deleteAccount(s: Session, shares: ShareChange[], joined: string[]) {

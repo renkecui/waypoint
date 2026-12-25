@@ -4,7 +4,7 @@ import type { AppData, FlightOption, Member, SharedTrip, Traveler, Trip, TripCit
 import { addDays, cityColor, coverArt, days, esc, fmtDate, fmtK, fmtNum, fmtRange, seedOf, uid, weekdays, today } from "../ui";
 import { landmarkArt, landmarkFor } from "../landmarks";
 import { routeMap } from "../map";
-import { shareLink, sharePath } from "../share";
+import { isNew, isOn, memberName, shareLink, sharePath, travelerId } from "../share";
 import { trip as cleanTrip } from "../validate";
 import { avatar } from "./travelers";
 
@@ -25,7 +25,7 @@ const when = (t: Trip) => (t.startDate ? fmtRange(t.startDate, t.endDate) : `${t
 
 /** Where someone stands with a trip they were invited to. */
 export type Standing = "invited" | "pending" | "confirmed" | "off";
-const STANDING: Record<Standing, string> = { invited: "Invitation", pending: "Waiting to be confirmed", confirmed: "Shared with you", off: "No longer shared" };
+const STANDING: Record<Standing, string> = { invited: "Invitation", pending: "Waiting to be accepted", confirmed: "Shared with you", off: "No longer shared" };
 
 const sharedCard = (x: SharedTrip, s?: Standing) => `<div class="shared-card"><a class="trip-card" href="${esc(sharePath(x.title, x.id))}">
         <div class="trip-art">${coverArt([0, 1, 2, 3].map(cityColor), seedOf(x.id))}<span class="chip${s === "invited" ? " warn" : ""}">${s ? STANDING[s] : "Shared"}</span></div>
@@ -74,8 +74,8 @@ export const cityRowHtml = () => cityRow();
 
 const travelerRow = (d: AppData, x?: { travelerId: string; departFrom: string; returnTo: string }) => `<div class="arow" data-row="tt">
   <label><span>Traveler</span><select name="tt_id" required data-action="pick-traveler">${d.travelers.map((p) => `<option value="${esc(p.id)}" data-home="${esc(p.homeAirport)}" ${x?.travelerId === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>
-  <label class="w-s"><span>Departs from</span><input name="tt_from" list="airports" maxlength="3" pattern="[A-Za-z]{3}" required value="${esc(x?.departFrom ?? d.travelers[0]?.homeAirport ?? "")}"></label>
-  <label class="w-s"><span>Returns to</span><input name="tt_to" list="airports" maxlength="3" pattern="[A-Za-z]{3}" required value="${esc(x?.returnTo ?? d.travelers[0]?.homeAirport ?? "")}"></label>
+  <label class="w-s"><span>Departs from</span><input name="tt_from" list="airports" maxlength="3" pattern="[A-Za-z]{3}" placeholder="IAH" value="${esc(x?.departFrom ?? d.travelers[0]?.homeAirport ?? "")}"></label>
+  <label class="w-s"><span>Returns to</span><input name="tt_to" list="airports" maxlength="3" pattern="[A-Za-z]{3}" placeholder="IAH" value="${esc(x?.returnTo ?? d.travelers[0]?.homeAirport ?? "")}"></label>
   <button type="button" class="icon" data-action="remove-row" aria-label="Remove traveler">✕</button>
 </div>`;
 export const travelerRowHtml = (d: AppData) => travelerRow(d);
@@ -250,7 +250,7 @@ function travelersTab(d: AppData, t: Trip, ro: boolean): string {
   if (!t.travelers.length) return `<div class="empty card"><h2>No one is going yet</h2>${ro ? "" : `<a class="btn" href="#/trips/${esc(t.id)}/edit">Add travelers</a>`}</div>`;
   const first = t.cities[0]?.name ?? "?", last = t.cities[t.cities.length - 1]?.name ?? "?";
   const pto = t.startDate && t.endDate ? weekdays(t.startDate, t.endDate) : 0;
-  return `<div class="people">${t.travelers
+  return `${ro ? "" : `<p class="tab-acts"><a class="btn ghost" href="#/trips/${esc(t.id)}/edit">Edit travelers</a></p>`}<div class="people">${t.travelers
     .map((x) => {
       const p = people.get(x.travelerId);
       if (!p) return "";
@@ -399,18 +399,25 @@ function notesTab(t: Trip, ro: boolean): string {
   </div>`;
 }
 
-/** The traveler someone says they are, as named on the trip. */
-export const travelerName = (d: AppData, id: string) => d.travelers.find((p) => p.id === id)?.name ?? "";
-
 const memberActs = (id: string, m: Member) =>
-  `<span class="acts">${m.confirmed ? "" : `<button class="btn" data-action="member-ok" data-share="${esc(id)}" data-uid="${esc(m.uid)}">Confirm</button>`}<button class="btn ghost" data-action="member-no" data-share="${esc(id)}" data-uid="${esc(m.uid)}">${m.confirmed ? "Remove" : "Decline"}</button></span>`;
+  `<span class="acts">${m.confirmed ? "" : `<button class="btn" data-action="member-ok" data-share="${esc(id)}" data-uid="${esc(m.uid)}">Accept</button>`}<button class="btn ghost" data-action="member-no" data-share="${esc(id)}" data-uid="${esc(m.uid)}">${m.confirmed ? "Remove" : "Decline"}</button></span>`;
+
+/** Lets the creator say which traveler this person is. */
+function whoSelect(d: AppData, t: Trip, m: Member): string {
+  const id = travelerId(m), on = isOn(d, m, t), people = byId(d);
+  const opts = t.travelers.map((x) => `<option value="${esc(x.travelerId)}" ${x.travelerId === id ? "selected" : ""}>${esc(people.get(x.travelerId)?.name ?? "Traveler")}</option>`);
+  if (!on) opts.unshift(memberName(d, m) ? `<option value="${esc(m.traveler)}" selected>${esc(memberName(d, m))} (${isNew(m) ? "new traveler" : "add back"})</option>` : `<option value="" selected disabled>Choose a traveler</option>`);
+  return `<label class="as"><span>Traveler</span><select data-action="member-as" data-share="${esc(t.shareId!)}" data-uid="${esc(m.uid)}">${opts.join("")}</select></label>`;
+}
 
 export function memberList(d: AppData, id: string, list: Member[]): string {
-  if (!list.length) return `<p class="muted">No one has accepted yet</p>`;
+  if (!list.length) return `<p class="muted">No one has asked to join yet</p>`;
   const seen = (at: string) => (Number.isNaN(Date.parse(at)) ? "" : `Last opened ${new Date(at).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}`);
+  const trip = d.trips.find((t) => t.shareId === id);
+  if (!trip) return "";
   return `<ul>${[...list]
     .sort((a, b) => Number(a.confirmed) - Number(b.confirmed) || b.at.localeCompare(a.at))
-    .map((m) => `<li><span class="who"><b>${esc(travelerName(d, m.traveler) || "Not on the traveler list")}</b><span>${esc(m.email)}</span><small>${m.confirmed ? esc(seen(m.at)) : `Wants to join${m.verified ? "" : " · email not verified"}`}</small></span>${memberActs(id, m)}</li>`)
+    .map((m) => `<li><span class="who"><b>${esc(m.email)}</b><small>${m.confirmed ? (isOn(d, m, trip) ? esc(seen(m.at)) : "Not on this trip, so can't see it") : `Wants to join${m.verified ? "" : " · email not verified"}`}</small>${whoSelect(d, trip, m)}</span>${memberActs(id, m)}</li>`)
     .join("")}</ul>`;
 }
 
@@ -419,8 +426,7 @@ export function requestList(d: AppData, asks: { trip: Trip; m: Member }[]): stri
   if (!asks.length) return `<p class="muted">No requests right now</p>`;
   return `<ul>${asks
     .map(({ trip, m }) => {
-      const as = travelerName(d, m.traveler);
-      return `<li><span class="who"><b>${esc(m.email)}</b><span>Wants to join ${esc(trip.title)}${as ? ` as ${esc(as)}` : ""}</span>${as ? "" : "<small>Not on the traveler list</small>"}${m.verified ? "" : "<small>Email not verified</small>"}</span>${memberActs(trip.shareId!, m)}</li>`;
+      return `<li><span class="who"><b>${esc(m.email)}</b><span>Wants to join ${esc(trip.title)}</span>${m.verified ? "" : "<small>Email not verified</small>"}${whoSelect(d, trip, m)}</span>${memberActs(trip.shareId!, m)}</li>`;
     })
     .join("")}</ul>`;
 }
@@ -430,18 +436,19 @@ export const requestDialog = (list: string) =>
 
 export function invitePage(invite: AppData, me: Member | null): string {
   const t = invite.trips[0]!;
-  const head = `<p class="kicker">${me ? "Waiting to be confirmed" : "You're invited"}</p><h1 class="display sm">${esc(t.title)}</h1><p class="muted">${esc(t.startDate ? fmtRange(t.startDate, t.endDate) : "Dates not set")}</p>`;
+  const head = `<p class="kicker">${me ? "Waiting to be accepted" : "You're invited"}</p><h1 class="display sm">${esc(t.title)}</h1><p class="muted">${esc(t.startDate ? fmtRange(t.startDate, t.endDate) : "Dates not set")}</p>`;
   if (me) {
-    const as = travelerName(invite, me.traveler);
+    const as = memberName(invite, me);
     return `<section class="page narrow center"><div class="card lock-card">${head}
-      <p>You accepted${as ? ` as <b>${esc(as)}</b>` : ""}. The trip opens here once its creator confirms you.</p>
+      <p>You asked to join${as ? ` as <b>${esc(as)}</b>` : ""}. The trip opens here once its creator accepts you.</p>
       <button class="btn ghost" data-action="invite-change">Change my answer</button></div></section>`;
   }
   const option = (id: string, label: string, face = "") => `<label class="pick"><input type="radio" name="traveler" value="${esc(id)}" required>${face}<span>${esc(label)}</span></label>`;
   return `<section class="page narrow center"><div class="card lock-card">${head}
     <form id="invite-form" class="form">
-      <fieldset class="picks"><legend>Which traveler are you?</legend>${invite.travelers.map((p) => option(p.id, p.name, avatar(p))).join("")}${option("", "I'm not on this list")}</fieldset>
-      <button class="btn" type="submit">Accept trip</button>
+      <fieldset class="picks"><legend>Which traveler are you?</legend>${invite.travelers.map((p) => option(p.id, p.name, avatar(p))).join("")}${option("new", "I'm not on this list")}
+        <label class="pick-name"><span>Your name</span><input name="name" maxlength="40" autocomplete="name"></label></fieldset>
+      <button class="btn" type="submit">Ask to join</button>
     </form></div></section>`;
 }
 

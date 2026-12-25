@@ -1,11 +1,12 @@
-import type { AppData, Trip } from "./model";
+import type { AppData, Member, Trip } from "./model";
+import { cityColor } from "./ui";
 import { appData, isShareId } from "./validate";
 
 const LETTERS = "23456789abcdefghijkmnpqrstuvwxyz"; // 32, without the easily confused 0, 1, l and o
 
 /**
  * Random code, one of a billion. Whoever logs in and has it sees the invitation and can ask
- * to join; the trip itself only opens once the creator confirms them.
+ * to join; the trip itself only opens once the creator accepts them.
  */
 export const newShareId = () => [...crypto.getRandomValues(new Uint8Array(6))].map((b) => LETTERS[b % 32]).join("");
 
@@ -21,7 +22,25 @@ export const shareLink = (title: string, id: string) => `${location.origin}${loc
 /** The code at the end of a link. The title before it doesn't matter, so renaming a trip breaks nothing. */
 export const shareCode = (part = "") => part.split("-").pop()!;
 
-/** What confirmed people get: the trip, but no points, member numbers, preferences or PTO. */
+/* Who a member is on the trip: a traveler id, or "new:<name>" when they weren't listed.
+   Accepting a new one adds a traveler whose id comes from their login (firestore.rules knows it too). */
+export const newPerson = (name: string) => `new:${name.trim().slice(0, 40)}`;
+export const isNew = (m: Member) => m.traveler.startsWith("new:");
+export const travelerId = (m: Member) => (isNew(m) ? `m-${m.uid}` : m.traveler);
+/** Their name on the trip, or "" if that traveler no longer exists. */
+export const memberName = (d: AppData, m: Member) => d.travelers.find((p) => p.id === travelerId(m))?.name ?? (isNew(m) ? m.traveler.slice(4) : "");
+/** Only travelers on the trip may see it. Works on the trip itself and on its invitation, which lists who's going. */
+export const isOn = (d: AppData, m: Member, t?: Trip) => (t ? t.travelers.some((x) => x.travelerId === travelerId(m)) : d.travelers.some((p) => p.id === travelerId(m)));
+/** Puts an accepted person on the trip as a traveler, if they aren't yet. */
+export function admit(d: AppData, shareId: string, m: Member) {
+  const t = d.trips.find((x) => x.shareId === shareId), id = travelerId(m);
+  if (!t || isOn(d, m, t)) return;
+  let p = d.travelers.find((x) => x.id === id);
+  if (!p && isNew(m)) d.travelers.push((p = { id, name: memberName(d, m), color: cityColor(d.travelers.length), homeAirport: "", notes: "", accounts: [] }));
+  if (p) t.travelers.push({ travelerId: id, departFrom: p.homeAirport, returnTo: p.homeAirport });
+}
+
+/** What accepted people get: the trip, but no points, member numbers, preferences or PTO. */
 export function sharedCopy(d: AppData, t: Trip): string {
   const going = new Set(t.travelers.map((x) => x.travelerId));
   const travelers = d.travelers
@@ -47,9 +66,11 @@ export interface ShareChange {
   id: string;
   json: string | null; // null: stop sharing
   invite?: string;
+  /** Ids of the trip's travelers. The rules open the copy only to accepted people who are one of them. */
+  people?: string[];
 }
 
-const shareOf = (d: AppData, t: Trip): ShareChange => ({ id: t.shareId!, json: sharedCopy(d, t), invite: invitation(d, t) });
+const shareOf = (d: AppData, t: Trip): ShareChange => ({ id: t.shareId!, json: sharedCopy(d, t), invite: invitation(d, t), people: t.travelers.map((x) => x.travelerId) });
 /** Every shared copy as it should be now. */
 export const allShares = (d: AppData): ShareChange[] => d.trips.filter((t) => isShareId(t.shareId)).map((t) => shareOf(d, t));
 

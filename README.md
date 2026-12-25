@@ -19,9 +19,10 @@ The site is public, but trips are not:
   read or change it. The owner of the Firebase project can still see stored data.
 - **Sharing:** a trip's link opens an invitation (`invites/{id}`, a random 6-character code; the
   title in the link is only a label) with
-  only its title, dates and travelers' names. Someone who logs in can accept and say which
-  traveler they are. The view-only copy of the trip (`shares/{id}`) opens for them once the
-  creator confirms them; `firestore.rules` enforces that. The copy leaves out points, member
+  only its title, dates and travelers' names. Someone who logs in can ask to join and say which
+  traveler they are, or give their name if they aren't listed. The view-only copy of the trip
+  (`shares/{id}`) opens only for people the creator accepted who are travelers on the trip;
+  `firestore.rules` enforces that. Taking a traveler off the trip closes it for them. The copy leaves out points, member
   numbers and preferences and is updated with every save. The creator sees each person's
   email and last visit, and can remove them. Turning sharing off deletes all of it.
 - Log in with Google or an email and password. Google login uses Google's own page and a
@@ -74,7 +75,6 @@ Pushing to `main` runs `.github/workflows/deploy.yml`, which tests, builds and p
 | `src/share.ts` | Share links and what a shared copy contains |
 | `src/merge.ts` | Combines edits from two devices |
 | `firestore.rules` | Who can read and write what |
-| `src/crypto.ts` | Opens older encrypted data and backups |
 | `src/validate.ts` | Cleans every piece of loaded data |
 | `src/views/` | Trips, travelers, login and account screens |
 | `src/data/` | Loyalty programs, offline city and airport lists, sample data |

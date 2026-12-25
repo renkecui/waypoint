@@ -80,13 +80,13 @@ export interface SharedTrip {
   endDate: string;
 }
 
-/** Someone who accepted an invitation. They see the trip once its creator confirms them. */
+/** Someone who asked to join a trip. They see it once its creator accepts them. */
 export interface Member {
   uid: string;
   email: string;
   /** Whether the login service has checked that the email is theirs. */
   verified: boolean;
-  traveler: string; // Traveler id, or "" if not on the list
+  traveler: string; // Traveler id, or "new:<name>" if not on the list
   confirmed: boolean;
   at: string; // last time they opened the trip
   version: string;

@@ -1,8 +1,7 @@
 import * as cloud from "./cloud";
-import { deriveKey, isSealed, open, unb64 } from "./crypto";
 import { merge } from "./merge";
 import { emptyData, type AppData, type Member } from "./model";
-import { allShares, readShared, shareChanges } from "./share";
+import { allShares, isOn, readShared, shareChanges } from "./share";
 import { appData } from "./validate";
 
 const SESSION = "waypoint:session";
@@ -205,7 +204,7 @@ class Store {
     const [json, me] = await Promise.all([cloud.readInvite(who, id), cloud.readMembership(who, id)]);
     if (!json) return null;
     const invite = readShared(json);
-    if (!me?.confirmed) return { invite, me };
+    if (!me?.confirmed || !isOn(invite, me)) return { invite, me: me?.confirmed ? null : me };
     const copy = await cloud.readShare(who, id);
     if (!copy) return null;
     const visit = `${who.uid}/${id}`;
@@ -213,7 +212,7 @@ class Store {
       this.visits.set(visit, Date.now());
       cloud.seen(who, id).catch(() => this.visits.delete(visit)); // the trip opens either way
     }
-    return { invite, me, trip: readShared(copy) };
+    return { invite, me, trip: readShared(copy.json) };
   }
 
   join = (id: string, traveler: string) => cloud.join(this.user!, id, traveler);
@@ -221,7 +220,9 @@ class Store {
   /** This account's place in someone's trip, or undefined when the link is off. */
   async membership(id: string): Promise<Member | null | undefined> {
     const [json, me] = await Promise.all([cloud.readInvite(this.user!, id), cloud.readMembership(this.user!, id)]);
-    return json ? me : undefined;
+    if (!json) return undefined;
+    // Someone taken off the trip has to ask again.
+    return me?.confirmed && !isOn(readShared(json), me) ? null : me;
   }
   confirm = (id: string, m: Member) => cloud.confirmMember(this.user!, id, m);
   remove = (id: string, uid: string) => cloud.removeMember(this.user!, id, uid);
@@ -229,10 +230,10 @@ class Store {
   /** People on a trip this account shares. */
   async members(id: string): Promise<Member[]> {
     const who = this.user!;
-    // Links made before invitations existed don't have one yet.
+    // Links made by older versions lack an invitation or the list of who's going.
     if (!this.invited.has(id)) {
       const share = allShares(this.base).find((x) => x.id === id);
-      if (share && !(await cloud.readInvite(who, id))) await cloud.writeShares(who, [share]);
+      if (share && !((await cloud.readShare(who, id))?.people && (await cloud.readInvite(who, id)))) await cloud.writeShares(who, [share]);
       this.invited.add(id);
     }
     return cloud.readMembers(who, id);
@@ -242,16 +243,11 @@ class Store {
 
   exportText = () => JSON.stringify(this.data);
 
-  /** Reads a backup file. Older encrypted ones need their passphrase. Throws on bad input. */
-  async parseBackup(text: string, passphrase?: string): Promise<AppData> {
-    const parsed: unknown = JSON.parse(text);
-    if (!isSealed(parsed)) return appData(parsed);
-    if (!passphrase) throw new Error("NEEDS_PASSPHRASE");
-    try {
-      return appData(JSON.parse(await open(parsed, await deriveKey(passphrase, unb64(parsed.salt), parsed.iter))));
-    } catch {
-      throw new Error("Wrong passphrase, or the file is damaged.");
-    }
+  /** Reads a backup file. Throws on bad input. */
+  parseBackup(text: string): AppData {
+    const parsed = JSON.parse(text);
+    if (!Array.isArray(parsed?.trips)) throw new Error("That file isn't a Waypoint backup, or it's an old locked one.");
+    return appData(parsed);
   }
 
   /** Adds trips and travelers the account doesn't have yet. Returns how many trips were added. */
@@ -269,7 +265,7 @@ class Store {
   oldData(): string | null {
     const raw = localStorage.getItem(OLD);
     const p = readJson(OLD);
-    return raw && (isSealed(p) || p?.trips?.length || p?.travelers?.length) ? raw : null;
+    return raw && (p?.trips?.length || p?.travelers?.length) ? raw : null;
   }
   removeOldData() {
     localStorage.removeItem(OLD);
