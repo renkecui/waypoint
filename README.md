@@ -12,6 +12,9 @@ with accounts and storage on Firebase's free plan.
   Add other flights too, such as between cities, and tick each one off once it's booked.
 - **Hotels:** add stays per city with dates, price or points, tick them off when booked, and
   see which nights still need one.
+- **City pages:** hotels, transport, notes, things to do and places to eat for each stop, with links
+  that open in Google Maps or Apple Maps. Import saved places from Google Takeout files or pasted
+  links and names; they're sorted into the trip's cities on your device.
 - **Costs:** a ledger of what's locked in or booked, with a running total, for everyone or one
   traveler.
 - **Checklist and notes** per trip.
@@ -89,6 +92,7 @@ Pushing to `main` runs `.github/workflows/deploy.yml`, which tests, builds and p
 | `src/share.ts` | Share links and what a shared copy contains |
 | `src/merge.ts` | Combines edits from two devices |
 | `firestore.rules` | Who can read and write what |
+| `src/places.ts` | Map links, reading saved places, matching them to cities |
 | `src/validate.ts` | Cleans every piece of loaded data |
 | `src/views/` | Trips, travelers, login and account screens |
 | `src/data/` | Loyalty programs, offline city and airport lists, sample data |

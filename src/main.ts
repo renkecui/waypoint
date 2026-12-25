@@ -10,6 +10,8 @@ import { admit, memberName, newPerson, newShareId, shareCode, shareLink, sharePa
 import { store } from "./store";
 import { download, $, uid } from "./ui";
 import { accountPage, loginPage, STATUS, type LoginMode } from "./views/account";
+import { hasPlace, mapUrl, MAX_PLACES, readLink, readPasted, readSavedFile, type Saved } from "./places";
+import { cityPage, importForm, placeForm, readPlaceForm, readReview, reviewForm, sortSaved, type Draft } from "./views/city";
 import { hotelForm, readHotelForm } from "./views/hotels";
 import { accountRowHtml, readTravelerForm, travelerForm, travelerProfile, travelersList } from "./views/travelers";
 import type { AppData, FlightOption, Member, Trip } from "./model";
@@ -49,8 +51,14 @@ function render(): void {
   chat.show(store.user && store.ready && section === "trips" && sub !== "edit" ? tripOf(id) : undefined);
 }
 
+/** One city's page, or the trip with one of its tabs open. */
+function tripView(data: AppData, t: Trip, sub?: string, part?: string, viewing?: string, as?: string): string {
+  const city = sub === "city" && t.cities.find((c) => c.id === part);
+  return city ? cityPage(data, t, city, viewing) : tripPage(data, t, tabOf(sub), viewing, as);
+}
+
 function renderPage(): void {
-  const [section = "trips", id, sub] = route();
+  const [section = "trips", id, sub, part] = route();
   document.body.classList.toggle("logged-out", !store.user);
   if (!store.user) {
     if (section !== "login" && section !== "shared") {
@@ -88,7 +96,7 @@ function renderPage(): void {
   } else if (section === "shared") {
     setNav("trips");
     const v = shared.id === id ? shared.data : undefined;
-    if (v) (html = tripPage(v, v.trips[0]!, tabOf(sub), id, shared.me ? memberName(v, shared.me) : "")), (title = v.trips[0]!.title);
+    if (v) (html = tripView(v, v.trips[0]!, sub, part, id, shared.me ? memberName(v, shared.me) : "")), (title = v.trips[0]!.title);
     else if (shared.id === id && shared.invite) (html = invitePage(shared.invite, shared.changing ? null : shared.me ?? null)), (title = shared.invite.trips[0]!.title);
     else if (shared.id === id && shared.state === "off") html = notice("This link isn't active", "Ask for a new one if you still need to see the trip.", `<a class="btn" href="#/trips">Your trips</a>`);
     else if (shared.id === id && shared.state === "failed") html = notice("Couldn't load the trip", "", `<button class="btn" data-action="retry-share">Try again</button>`);
@@ -101,8 +109,8 @@ function renderPage(): void {
     else if (t && sub === "edit") (html = tripForm(d(), t)), (title = `Edit ${t.title}`);
     else if (t) {
       // A shared trip's address is its share link, so copying it from the browser works too.
-      if (t.shareId) history.replaceState(null, "", `${sharePath(t.title, t.shareId)}${sub ? `/${sub}` : ""}`);
-      html = tripPage(d(), t, tabOf(sub));
+      if (t.shareId) history.replaceState(null, "", `${sharePath(t.title, t.shareId)}${sub ? `/${sub}` : ""}${sub && part ? `/${part}` : ""}`);
+      html = tripView(d(), t, sub, part);
       title = t.title;
     } else if (id) {
       html = notice("This trip isn't in your account", "If someone sent you this link, ask them to open the trip, tap Share trip and send you that link instead.", `<a class="btn" href="#/trips">Your trips</a>`);
@@ -333,6 +341,75 @@ document.addEventListener("submit", async (e) => {
       dlg.close();
       return rerender();
     }
+    case "city-notes-form": {
+      const notes = String(new FormData(form).get("notes") ?? "");
+      await store.update((data) => {
+        const c = data.trips.find((x) => x.id === id)?.cities.find((x) => x.id === form.dataset.city);
+        if (c) c.notes = notes;
+      });
+      return flash("Notes saved");
+    }
+    case "place-form": {
+      const t = tripOf(form.dataset.trip), was = t?.places.find((x) => x.id === form.dataset.id);
+      const url = $<HTMLInputElement>('[name="url"]', form);
+      if (!t) return;
+      if (url.value.trim() && !mapUrl(url.value)) {
+        url.setCustomValidity("Use a link from Google Maps or Apple Maps.");
+        url.reportValidity();
+        return;
+      }
+      if (!was && t.places.length >= MAX_PLACES) return flash(`A trip can have ${MAX_PLACES} places.`);
+      const p = { ...readPlaceForm(form, was), id: was?.id ?? uid() };
+      await store.update((data) => {
+        const list = data.trips.find((x) => x.id === t.id)!.places, i = list.findIndex((x) => x.id === p.id);
+        i >= 0 ? (list[i] = p) : list.push(p);
+      });
+      dlg.close();
+      return rerender();
+    }
+    case "import-form": {
+      const t = tripOf(id), fd = new FormData(form), found: { p: Saved; fallback?: string }[] = [], bad: string[] = [];
+      if (!t) return;
+      for (const f of fd.getAll("files")) {
+        if (!(f instanceof File) || !f.name) continue;
+        try {
+          if (f.size > 20e6) throw new Error("too big");
+          found.push(...readSavedFile(f.name, await f.text()).map((p) => ({ p })));
+        } catch {
+          bad.push(f.name);
+        }
+      }
+      found.push(...readPasted(String(fd.get("text") ?? "")).map((p) => ({ p, fallback: form.dataset.city })));
+      if (bad.length) flash(`Couldn't find places in ${bad.join(", ")}.`);
+      else if (!found.length) flash("Choose a file or paste some places first.");
+      if (!found.length) return;
+      const r = sortSaved(t, found.slice(0, 3000));
+      drafts = r.drafts;
+      return openDialog(reviewForm(t, drafts, r.repeats));
+    }
+    case "review-form": {
+      const t = tripOf(id), { places, missing } = readReview(form, drafts);
+      if (!t) return;
+      if (missing) {
+        missing.closest("details")?.setAttribute("open", "");
+        missing.setCustomValidity("Name this place, or leave it out.");
+        missing.reportValidity();
+        return;
+      }
+      if (!places.length) return flash("Pick a city for at least one place.");
+      const room = MAX_PLACES - t.places.length;
+      if (places.length > room) return flash(`A trip can have ${MAX_PLACES} places, so there's room for ${room} more.`);
+      let added = 0;
+      await store.update((data) => {
+        const trip = data.trips.find((x) => x.id === t.id)!;
+        // Checked again: the city may have been changed to one that already has it.
+        for (const p of places) if (!hasPlace(trip.places, p)) trip.places.push({ ...p, id: uid() }), added++;
+      });
+      drafts = [];
+      dlg.close();
+      rerender();
+      return flash(`${added} place${added === 1 ? "" : "s"} added.`);
+    }
     case "todo-form": {
       const text = String(new FormData(form).get("text") ?? "").trim();
       if (!text) return;
@@ -350,6 +427,9 @@ document.addEventListener("submit", async (e) => {
     }
   }
 });
+
+/** Places read from a file or pasted, waiting to be checked. */
+let drafts: Draft[] = [];
 
 /** A shared cost needs at least one person. */
 function someoneChosen(form: HTMLFormElement): boolean {
@@ -437,6 +517,23 @@ document.addEventListener("click", async (e) => {
       rerender();
       return [...document.querySelectorAll<HTMLElement>('[data-action="cost-who"]')].find((x) => x.dataset.who === who)?.focus();
     }
+    case "add-place":
+      return t && openDialog(placeForm(t, el.dataset.city ?? "", el.dataset.kind === "eat" ? "eat" : "do"));
+    case "edit-place": {
+      const p = t?.places.find((x) => x.id === el.dataset.id);
+      return t && p && openDialog(placeForm(t, p.cityId, p.kind, p));
+    }
+    case "delete-place": {
+      if (!t || !confirm("Delete this place?")) return;
+      await store.update((data) => {
+        const trip = data.trips.find((x) => x.id === t.id)!;
+        trip.places = trip.places.filter((x) => x.id !== el.dataset.id);
+      });
+      dlg.close();
+      return rerender();
+    }
+    case "import-places":
+      return t && openDialog(importForm(el.dataset.city ?? (route()[2] === "city" ? route()[3] : "")));
     case "add-hotel":
       return t && openDialog(hotelForm(d(), t, el.dataset.city));
     case "edit-hotel": {
@@ -615,6 +712,14 @@ document.addEventListener("change", async (e) => {
     if (el.dataset.where === "detail") openDialog(flightDetail(d(), tripOf(t.id)!, f.id));
     return [...document.querySelectorAll<HTMLElement>(`[data-action="booked"][data-where="${el.dataset.where}"]`)].find((x) => x.dataset.id === f.id)?.focus();
   }
+  if (el.dataset.action === "place-done") {
+    await store.update((data) => {
+      const p = data.trips.find((x) => x.id === id)?.places.find((x) => x.id === el.dataset.id);
+      if (p) p.done = el.checked || undefined;
+    });
+    rerender();
+    return [...document.querySelectorAll<HTMLElement>('[data-action="place-done"]')].find((x) => x.dataset.id === el.dataset.id)?.focus();
+  }
   if (el.dataset.action === "hotel-booked") {
     await store.update((data) => {
       const h = data.trips.find((x) => x.id === id)?.hotels.find((x) => x.id === el.dataset.id);
@@ -661,7 +766,14 @@ document.addEventListener("change", async (e) => {
 });
 
 document.addEventListener("input", (e) => {
-  if ((e.target as HTMLInputElement).name === "who") (e.target as HTMLElement).closest("fieldset")!.querySelectorAll("input").forEach((x) => x.setCustomValidity(""));
+  const field = e.target as HTMLInputElement, form = field.closest?.("form");
+  if (form?.id === "review-form") field.setCustomValidity("");
+  if (form?.id === "place-form" && field.name === "url") {
+    field.setCustomValidity("");
+    const name = $<HTMLInputElement>('[name="name"]', form);
+    if (!name.value) name.value = readLink(field.value).name?.slice(0, 120) ?? "";
+  }
+  if (field.name === "who") (e.target as HTMLElement).closest("fieldset")!.querySelectorAll("input").forEach((x) => x.setCustomValidity(""));
   // Changing either date clears the "check out must be after check in" message.
   const dates = (e.target as HTMLElement).closest<HTMLFormElement>("#hotel-form");
   if (dates) $<HTMLInputElement>('[name="checkOut"]', dates).setCustomValidity("");

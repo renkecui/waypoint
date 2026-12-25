@@ -1,4 +1,5 @@
-import type { AppData, FlightOption, HotelStay, LoyaltyAccount, Traveler, Trip, TripCity, TripTraveler } from "./model";
+import type { AppData, FlightOption, HotelStay, LoyaltyAccount, Place, Traveler, Trip, TripCity, TripTraveler } from "./model";
+import { MAX_PLACES, mapUrl } from "./places";
 
 // Everything loaded from storage or an imported file goes through here, so a bad or
 // hostile file can't put unexpected types or huge strings into the app.
@@ -54,6 +55,7 @@ const city = (c: Record<string, unknown>): TripCity => ({
   lon: optNum(c.lon, -180, 180),
   local: str(c.local, 20) || undefined,
   plan: str(c.plan, 1000),
+  notes: str(c.notes, 3000) || undefined,
 });
 
 const tripTraveler = (t: Record<string, unknown>): TripTraveler => ({
@@ -94,6 +96,19 @@ const hotel = (h: Record<string, unknown>): HotelStay => ({
   who: ids(h.who),
 });
 
+const place = (p: Record<string, unknown>): Place => ({
+  id: id(p.id),
+  cityId: id(p.cityId),
+  kind: p.kind === "eat" ? "eat" : "do",
+  name: str(p.name, 120) || "Place",
+  note: str(p.note, 1000),
+  url: mapUrl(p.url) || undefined,
+  address: str(p.address, 200) || undefined,
+  lat: optNum(p.lat, -90, 90),
+  lon: optNum(p.lon, -180, 180),
+  done: p.done === true || undefined,
+});
+
 export const trip = (t: Record<string, unknown>): Trip => {
   const b = (t.budget ?? {}) as Record<string, unknown>;
   const locks: Record<string, string | null> = {};
@@ -116,6 +131,7 @@ export const trip = (t: Record<string, unknown>): Trip => {
     },
     flights: arr(t.flights, flight, 300),
     hotels: arr(t.hotels, hotel, 300),
+    places: arr(t.places, place, MAX_PLACES),
     locks,
     todos: arr(t.todos, (x) => ({ id: id(x.id), text: str(x.text, 300), done: x.done === true }), 300),
     notes: str(t.notes, 5000),

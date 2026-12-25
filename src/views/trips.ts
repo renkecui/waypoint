@@ -9,6 +9,7 @@ import { landmarkArt, landmarkFor } from "../landmarks";
 import { routeMap } from "../map";
 import { isNew, isOn, memberName, shareLink, sharePath, travelerId } from "../share";
 import { trip as cleanTrip } from "../validate";
+import { cityCounts, placesOverview } from "./city";
 import { costsTab } from "./costs";
 import { hotelsTab } from "./hotels";
 import { avatar } from "./travelers";
@@ -151,7 +152,8 @@ export function readTripForm(form: HTMLFormElement, existing?: Trip): Trip {
     .map((id, i) => {
       const name = names[i] ?? "";
       const p = findCity(name);
-      return { id, name: p?.name ?? name, nights: Number(nights[i] || 0), plan: plans[i] ?? "", lat: p?.lat, lon: p?.lon, local: p?.local };
+      // Keeps what this form doesn't show, such as the city's notes.
+      return { ...existing?.cities.find((c) => c.id === id), id, name: p?.name ?? name, nights: Number(nights[i] || 0), plan: plans[i] ?? "", lat: p?.lat, lon: p?.lon, local: p?.local };
     })
     .filter((c) => c.name);
   const tids = all("tt_id"), froms = all("tt_from"), tos = all("tt_to");
@@ -174,6 +176,7 @@ export function readTripForm(form: HTMLFormElement, existing?: Trip): Trip {
     budget: { targetPerTicketUsd: s("target"), capPerTicketUsd: s("cap"), maxConnections: s("maxConnections") },
     flights: existing?.flights ?? [],
     hotels: existing?.hotels ?? [],
+    places: existing?.places ?? [],
     locks: existing?.locks ?? {},
     todos: existing?.todos ?? [],
     notes: existing?.notes ?? "",
@@ -189,9 +192,15 @@ export const ICON = {
   edit: icon(`<path d="M4 20l1-4.5L16.5 4a2 2 0 0 1 3 0l.5.5a2 2 0 0 1 0 3L8.5 19 4 20zM14.5 6l3.5 3.5"/>`),
 };
 
+/** The address of a trip's pages. */
+export const tripBase = (t: Trip, viewing?: string) => (viewing ? sharePath(t.title, viewing) : `#/trips/${esc(t.id)}`);
+export const tabsNav = (base: string, tab: TripTab) => `<nav class="subtabs" aria-label="Trip sections"><div class="wrap">
+    ${TRIP_TABS.map(([k, label]) => `<a href="${base}/${k}" class="${k === tab ? "on" : ""}" ${k === tab ? 'aria-current="page"' : ""}>${label}</a>`).join("")}
+  </div></nav>`;
+
 /** `viewing` is the share id when this is someone else's trip: same pages, nothing to change. */
 export function tripPage(d: AppData, t: Trip, tab: TripTab, viewing?: string, as = ""): string {
-  const ro = !!viewing, base = ro ? sharePath(t.title, viewing) : `#/trips/${esc(t.id)}`;
+  const ro = !!viewing, base = tripBase(t, viewing);
   const people = byId(d);
   const nights = t.cities.reduce((n, c) => n + c.nights, 0);
   const locals = t.cities.map((c) => c.local ?? c.name);
@@ -211,15 +220,13 @@ export function tripPage(d: AppData, t: Trip, tab: TripTab, viewing?: string, as
       ${locals.length ? `<aside class="hero-strip"><span class="vert">${locals.map(esc).join("·")}</span></aside>` : ""}
     </div>
   </section>
-  <nav class="subtabs" aria-label="Trip sections"><div class="wrap">
-    ${TRIP_TABS.map(([k, label]) => `<a href="${base}/${k}" class="${k === tab ? "on" : ""}" ${k === tab ? 'aria-current="page"' : ""}>${label}</a>`).join("")}
-  </div></nav>
+  ${tabsNav(base, tab)}
   <section class="wrap tab-body">${
-    tab === "overview" ? overview(t, ro) : tab === "travelers" ? travelersTab(d, t, ro) : tab === "flights" ? flightsTab(d, t, ro) : tab === "hotels" ? hotelsTab(t, ro) : tab === "costs" ? costsTab(d, t, sessionStorage.getItem(`waypoint:costs:${t.id}`) ?? "") : tab === "checklist" ? checklist(t, ro) : notesTab(t, ro)
+    tab === "overview" ? overview(t, ro, base) : tab === "travelers" ? travelersTab(d, t, ro) : tab === "flights" ? flightsTab(d, t, ro) : tab === "hotels" ? hotelsTab(t, ro) : tab === "costs" ? costsTab(d, t, sessionStorage.getItem(`waypoint:costs:${t.id}`) ?? "") : tab === "checklist" ? checklist(t, ro) : notesTab(t, ro)
   }</section>`;
 }
 
-function overview(t: Trip, ro: boolean): string {
+function overview(t: Trip, ro: boolean, base: string): string {
   const stays = cityStays(t);
   if (!t.cities.length) return `<div class="empty card"><h2>No cities yet</h2>${ro ? "" : `<a class="btn" href="#/trips/${esc(t.id)}/edit">Add destinations</a>`}</div>`;
   return `<div class="ov">
@@ -232,15 +239,16 @@ function overview(t: Trip, ro: boolean): string {
   </div>
   <div class="cities">${stays
     .map(
-      ({ c, a, b }, i) => `<article class="city" id="city-${i + 1}" tabindex="-1" style="--c:${cityColor(i)}">
+      ({ c, a, b }, i) => `<a class="city" href="${base}/city/${esc(c.id)}" id="city-${i + 1}" style="--c:${cityColor(i)}">
       <div class="city-top"><span class="num">${String(i + 1).padStart(2, "0")}</span><span class="loc">${esc(c.local ?? c.name)}</span><svg class="lm" viewBox="-2 -6 52 54" aria-hidden="true">${landmarkArt(landmarkFor(c.name, c.lat ?? 0))}</svg></div>
       <div class="city-in">
         <p class="kicker">${a ? `${fmtDate(a)} – ${fmtDate(b)} · ` : ""}${c.nights} night${c.nights === 1 ? "" : "s"}</p>
         <h3>${esc(c.name)}</h3>
         ${c.plan ? `<p class="small">${esc(c.plan)}</p>` : ""}
-      </div></article>`,
+        <p class="more-l"><span>${cityCounts(t, c.id)}</span><b>Details →</b></p>
+      </div></a>`,
     )
-    .join("")}</div>`;
+    .join("")}</div>${placesOverview(t, ro)}`;
 }
 
 function travelersTab(d: AppData, t: Trip, ro: boolean): string {

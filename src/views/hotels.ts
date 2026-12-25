@@ -1,6 +1,7 @@
 import { bookedNights, byCheckIn, cityStays, nightsOf } from "../hotels";
 import type { AppData, HotelStay, Trip } from "../model";
 import { esc, fmtDate, fmtK, fmtNum } from "../ui";
+import { mapButtons } from "./city";
 import { ICON, readWho, whoField } from "./trips";
 
 const BED = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5v14M3 16h18M21 19v-6a3 3 0 0 0-3-3h-7v6M7 13.5a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6z"/></svg>`;
@@ -8,12 +9,12 @@ const BED = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5v14M3 16h1
 const bedBox = (attrs: string) => `<span class="plane bed"><input type="checkbox" ${attrs}>${BED}</span>`;
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-function row(h: HotelStay, ro: boolean): string {
+export function hotelRow(h: HotelStay, city: string, ro: boolean): string {
   const n = nightsOf(h);
   const dates = h.checkIn && h.checkOut ? `${fmtDate(h.checkIn)} – ${fmtDate(h.checkOut)} · ${plural(n, "night")}` : h.checkIn ? `From ${fmtDate(h.checkIn)}` : h.checkOut ? `Until ${fmtDate(h.checkOut)}` : "Dates not set";
   const cost = [h.priceUsd || !h.points ? `$${fmtNum(Math.round(h.priceUsd))}` : "", h.points ? `${fmtK(h.points)} pts` : ""].filter(Boolean).join(" + ");
   return `<li class="ht">${bedBox(`data-action="hotel-booked" data-id="${esc(h.id)}" aria-label="Booked: ${esc(h.name)}" ${h.booked ? "checked" : ""} ${ro ? "disabled" : ""}`)}
-    <div class="ht-n"><b>${esc(h.name)}</b><small>${esc(dates)}${h.bookOn ? ` · ${esc(h.bookOn)}` : ""}</small>${h.notes ? `<p class="pre small">${esc(h.notes)}</p>` : ""}</div>
+    <div class="ht-n"><b>${esc(h.name)}</b><small>${esc(dates)}${h.bookOn ? ` · ${esc(h.bookOn)}` : ""}</small>${h.notes ? `<p class="pre small">${esc(h.notes)}</p>` : ""}${mapButtons({ name: h.name, near: city })}</div>
     <div class="ht-p"><b>${cost}</b>${n > 1 && h.priceUsd ? `<small>$${fmtNum(Math.round(h.priceUsd / n))} a night</small>` : ""}</div>
     ${ro ? "" : `<button class="ed" data-action="edit-hotel" data-id="${esc(h.id)}" aria-label="Edit ${esc(h.name)}">${ICON.edit}Edit</button>`}</li>`;
 }
@@ -26,7 +27,7 @@ export function hotelsTab(t: Trip, ro = false): string {
   const done = t.cities.reduce((n, c) => n + bookedNights(t, c.id), 0);
   const booked = t.hotels.filter((h) => h.booked);
   const usd = booked.reduce((n, h) => n + h.priceUsd, 0), points = booked.reduce((n, h) => n + (h.points ?? 0), 0);
-  const list = (hs: HotelStay[]) => (hs.length ? `<ul class="hts">${hs.map((h) => row(h, ro)).join("")}</ul>` : `<p class="muted small">No hotels yet.</p>`);
+  const list = (hs: HotelStay[], city = "") => (hs.length ? `<ul class="hts">${hs.map((h) => hotelRow(h, city, ro)).join("")}</ul>` : `<p class="muted small">No hotels yet.</p>`);
   return `${ro || !stays.length ? "" : `<p class="tab-acts"><button class="btn" data-action="add-hotel">+ Add hotel</button></p>`}
     <div class="card ht-sum"><div class="stat"><b>${done} / ${total}</b><span>nights booked</span></div><div class="stat"><b>$${fmtNum(Math.round(usd))}</b><span>booked</span></div>${points ? `<div class="stat"><b>${fmtK(points)}</b><span>points</span></div>` : ""}</div>
     <div class="groups">${stays
@@ -34,7 +35,7 @@ export function hotelsTab(t: Trip, ro = false): string {
         const n = bookedNights(t, c.id);
         return `<div class="card grp"><div class="row-h"><div><h3>${esc(c.name)}</h3><p class="muted small">${a ? `${fmtDate(a)} – ${fmtDate(b)} · ` : ""}${plural(c.nights, "night")}</p></div>
           <span class="ht-h">${c.nights ? `<span class="chip${n >= c.nights ? " ok" : ""}">${n} / ${c.nights} booked</span>` : ""}${ro ? "" : `<button class="link sm" data-action="add-hotel" data-city="${esc(c.id)}" aria-label="Add hotel in ${esc(c.name)}">+ Add hotel</button>`}</span></div>
-          ${list(t.hotels.filter((h) => h.cityId === c.id).sort(byCheckIn))}</div>`;
+          ${list(t.hotels.filter((h) => h.cityId === c.id).sort(byCheckIn), c.name)}</div>`;
       })
       .join("")}
       ${lost.length ? `<div class="card grp"><div class="row-h"><div><h3>Not in a city on this trip</h3><p class="muted small">Their city was removed.${ro ? "" : " Edit them to pick another."}</p></div></div>${list(lost)}</div>` : ""}</div>`;

@@ -65,6 +65,10 @@ export function sampleData(): AppData {
         ],
         budget: { targetPerTicketUsd: 500, capPerTicketUsd: 700, maxConnections: 1 },
         flights: out,
+        places: [
+          { id: crypto.randomUUID(), cityId: cities[0]!.id, kind: "do", name: "Gyeongbokgung Palace", note: "Go early" },
+          { id: crypto.randomUUID(), cityId: cities[0]!.id, kind: "eat", name: "Gwangjang Market", note: "" },
+        ],
         hotels: [
           h(0, "Lantern Street Hotel (sample)", "2027-04-10", "2027-04-14", 520, "Hotel site", true),
           h(1, "Riverside Inn (sample)", "2027-04-14", "2027-04-15", 0, "Hotel site", undefined, 18000),

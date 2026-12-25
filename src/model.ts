@@ -28,6 +28,8 @@ export interface TripCity {
   lon?: number;
   local?: string;
   plan: string;
+  /** Longer notes, kept on the city's own page. The chat never sees them. */
+  notes?: string;
 }
 
 export interface TripTraveler {
@@ -71,6 +73,21 @@ export interface HotelStay {
   who?: string[];
 }
 
+/** Somewhere to go or eat in a city. */
+export interface Place {
+  id: string;
+  cityId: string; // TripCity id
+  kind: "do" | "eat";
+  name: string;
+  note: string;
+  /** A Google Maps or Apple Maps link, checked by `mapUrl`. */
+  url?: string;
+  address?: string;
+  lat?: number;
+  lon?: number;
+  done?: boolean;
+}
+
 export interface Trip {
   id: string;
   title: string;
@@ -86,6 +103,7 @@ export interface Trip {
   budget: { targetPerTicketUsd: number; capPerTicketUsd: number; maxConnections: number };
   flights: FlightOption[];
   hotels: HotelStay[];
+  places: Place[];
   locks: Record<string, string | null>;
   todos: { id: string; text: string; done: boolean }[];
   notes: string;

@@ -658,3 +658,54 @@ dialog#dlg:has(.share-b) { width: min(380px, calc(100vw - 24px)); }
   .chat-open { right: 16px; bottom: max(16px, env(safe-area-inset-bottom)); }
   .chat-box { left: 8px; right: 8px; bottom: calc(8px + var(--kb, 0px)); width: auto; height: min(560px, calc(100dvh - 80px - var(--kb, 0px))); }
 }
+
+/* City pages and places */
+a.city { text-decoration: none; transition: transform .15s, box-shadow .15s; }
+a.city:hover { transform: translateY(-3px); box-shadow: 0 20px 32px -22px rgba(30, 50, 70, .5); }
+a.city:focus-visible { outline: 3px solid var(--terra); outline-offset: 2px; }
+.more-l { display: flex; justify-content: space-between; gap: 10px; margin: auto 0 0; padding-top: 12px; font-size: 13px; color: var(--ink-soft); }
+.more-l b { color: var(--terra); white-space: nowrap; }
+.city-hero { background: var(--c); color: #fff; }
+.city-hero .wrap { position: relative; padding-top: 24px; padding-bottom: 28px; }
+.city-hero .back, .city-hero .back:hover { color: #fff; }
+.city-hero .display { margin: 0; padding-right: 130px; overflow-wrap: anywhere; }
+.city-hero .lm { position: absolute; right: 24px; bottom: 0; width: 130px; height: 135px; }
+.city-hero .wrap > p { margin: 10px 0 12px; padding-right: 130px; }
+.maps { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.maps a { font-size: 12px; font-weight: 600; text-decoration: none; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 5px 11px; white-space: nowrap; }
+.maps a:hover { border-color: var(--terra); color: var(--terra); }
+.city-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: start; }
+.city-grid .card { margin: 0; }
+.city-grid .wide { grid-column: 1 / -1; }
+.city-grid h2 { font: 600 22px var(--serif); margin: 0; }
+.city-grid .ht { grid-template-columns: auto minmax(0, 1fr) 72px; }
+.city-grid .ht:not(:has(.ed)) { grid-template-columns: auto minmax(0, 1fr); }
+.city-grid .ht-p { grid-column: 2; grid-row: 2; text-align: left; }
+.city-grid .ht > .ed { grid-column: 3; grid-row: 1; }
+.city-nav { display: flex; justify-content: space-between; margin-top: 24px; }
+.pls, .rides, .rev { list-style: none; margin: 0; padding: 0; }
+.pl { display: grid; grid-template-columns: auto minmax(0, 1fr) 72px; gap: 12px; align-items: start; padding: 12px 0; }
+.pl:not(:has(.ed)) { grid-template-columns: auto minmax(0, 1fr); }
+.pl + .pl, .rides li + li, .rev li + li { border-top: 1px solid var(--line); }
+.pl > input { width: 22px; height: 22px; margin: 1px 0 0; accent-color: var(--sage); }
+.pl-n { overflow-wrap: anywhere; }
+.pl-n p { margin: 4px 0 0; }
+.pl.done b { color: var(--ink-soft); text-decoration: line-through; }
+.pl-imp { margin-top: 18px; }
+.rides li { padding: 12px 0; }
+.ride { display: block; width: 100%; padding: 0; border: 0; background: none; color: var(--ink); font: 15px var(--sans); text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.ride:hover b { color: var(--terra); }
+.ride small { display: block; font-size: 13px; color: var(--ink-soft); }
+#city-notes-form { display: grid; gap: 12px; justify-items: start; margin-top: 12px; }
+#city-notes-form textarea { width: 100%; }
+.fd-b h4 { margin: 6px 0 0; font-size: 16px; }
+.fd-b > p, .fd-b .steps { margin: 0; }
+.steps { padding-left: 20px; font-size: 14px; }
+.rev li { display: grid; grid-template-columns: minmax(0, 1fr) 130px 130px; gap: 8px; align-items: center; padding: 8px 0; overflow-wrap: anywhere; }
+.rev small { display: block; font-size: 13px; color: var(--ink-soft); }
+.rev select, .rev input { width: 100%; min-width: 0; }
+.fd-b summary { cursor: pointer; font-weight: 600; }
+@media (max-width: 860px) { .city-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 600px) { .rev li { grid-template-columns: 1fr 1fr; } .rev li > div { grid-column: 1 / -1; } .city-hero .lm { width: 96px; height: 100px; right: 16px; } .city-hero .display, .city-hero .wrap > p { padding-right: 100px; } }
+@media (pointer: coarse) { .maps a { padding: 9px 13px; } }
+@media (max-width: 600px) { .ht .maps span, .pl .maps span { display: none; } }
