@@ -6,8 +6,8 @@ const find = (t: Trip, id?: string | null) => t.flights.find((f) => f.id === id)
 
 export const isTrain = (f?: Pick<FlightOption, "mode">) => f?.mode === "train";
 export const kindOf = (f?: Pick<FlightOption, "mode">) => (isTrain(f) ? "train" : "flight");
-/** The price and connection limits are for flights only. */
-export const breaksRule = (t: Trip, f: FlightOption) => !isTrain(f) && (f.stops > t.budget.maxConnections || f.priceUsd > t.budget.capPerTicketUsd);
+/** The price and connection limits are for choosing flights, so not for trains or once it's booked. */
+export const breaksRule = (t: Trip, f: FlightOption) => !isTrain(f) && !f.booked && (f.stops > t.budget.maxConnections || f.priceUsd > t.budget.capPerTicketUsd);
 
 /** The flight picked for a leg. */
 export const picked = (t: Trip, key: string) => (key === OTHER ? undefined : find(t, t.locks[key]));
@@ -65,7 +65,14 @@ const dayNo = (iso: string) => Math.round(Date.parse(`${iso}T00:00:00Z`) / 864e5
  * of the trip, or to its end on the way home; other flights take the first one in the trip.
  * Without a time it goes after the day's timed flights, without a day after everything on that leg.
  */
-export function departure(t: Trip, f: Pick<FlightOption, "groupKey" | "depart">): number {
+export const departure = (t: Trip, f: Pick<FlightOption, "groupKey" | "depart">) => {
+  const { day, time, near } = departs(t, f);
+  return (day ?? near + 7) * DAY + time;
+};
+/** The day a flight leaves, in days since 1970, if its departure says. */
+export const departureDay = (t: Trip, f: Pick<FlightOption, "groupKey" | "depart">) => departs(t, f).day;
+
+function departs(t: Trip, f: Pick<FlightOption, "groupKey" | "depart">): { day?: number; time: number; near: number } {
   const s = f.depart.toLowerCase();
   const start = dayNo(t.startDate || "2001-01-01"), end = t.endDate ? dayNo(t.endDate) : start + (t.durationDays ?? 1) - 1;
   const near = f.groupKey.startsWith("out:") ? start : end;
@@ -89,7 +96,7 @@ export function departure(t: Trip, f: Pick<FlightOption, "groupKey" | "depart">)
 
   const h12 = s.match(/\b(\d\d?)(?::(\d\d))? ?([ap])\.?m\b/), h24 = s.match(/\b(\d\d?):(\d\d)\b/);
   const time = h12 ? (+h12[1]! % 12) * 60 + +(h12[2] ?? 0) + (h12[3] === "p" ? 720 : 0) : h24 ? +h24[1]! * 60 + +h24[2]! : DAY - 1;
-  return (day ?? near + 7) * DAY + time;
+  return { day, time, near };
 }
 
 export const byDeparture = (t: Trip) => (a: FlightOption, b: FlightOption) => departure(t, a) - departure(t, b) || a.priceUsd - b.priceUsd;

@@ -52,6 +52,8 @@ export interface FlightOption {
   bookOn: string;
   notes: string;
   booked?: boolean;
+  /** Travelers it's for, when not everyone. A flight on someone's way there or back is theirs. */
+  who?: string[];
 }
 
 export interface HotelStay {
@@ -65,6 +67,8 @@ export interface HotelStay {
   bookOn: string;
   notes: string;
   booked?: boolean;
+  /** Travelers staying there, when not everyone. */
+  who?: string[];
 }
 
 export interface Trip {

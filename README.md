@@ -12,6 +12,8 @@ with accounts and storage on Firebase's free plan.
   Add other flights too, such as between cities, and tick each one off once it's booked.
 - **Hotels:** add stays per city with dates, price or points, tick them off when booked, and
   see which nights still need one.
+- **Costs:** a ledger of what's locked in or booked, with a running total, for everyone or one
+  traveler.
 - **Checklist and notes** per trip.
 
 ## Privacy and security

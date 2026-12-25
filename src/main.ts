@@ -293,6 +293,7 @@ document.addEventListener("submit", async (e) => {
     case "flight-form": {
       const t = tripOf(form.dataset.trip);
       if (!t) return;
+      if (!someoneChosen(form)) return;
       const f = { ...readFlightForm(form), id: form.dataset.id || uid() };
       if (f.booked && !maySwitch(t, f)) return;
       await store.update((data) => saveFlight(data.trips.find((x) => x.id === t.id)!, f));
@@ -302,6 +303,7 @@ document.addEventListener("submit", async (e) => {
     case "hotel-form": {
       const t = tripOf(form.dataset.trip);
       if (!t) return;
+      if (!someoneChosen(form)) return;
       const h = { ...readHotelForm(form), id: form.dataset.id || uid() };
       const out = $<HTMLInputElement>('[name="checkOut"]', form);
       if (h.checkIn && h.checkOut && h.checkOut <= h.checkIn) {
@@ -330,6 +332,15 @@ document.addEventListener("submit", async (e) => {
     }
   }
 });
+
+/** A shared cost needs at least one person. */
+function someoneChosen(form: HTMLFormElement): boolean {
+  const boxes = [...form.querySelectorAll<HTMLInputElement>('[name="who"]')].filter((x) => x.offsetParent);
+  if (!boxes.length || boxes.some((x) => x.checked)) return true;
+  boxes[0]!.setCustomValidity("Choose at least one traveler.");
+  boxes[0]!.reportValidity();
+  return false;
+}
 
 /** Asks first when picking `f` would untick a flight already booked for the same leg. */
 function maySwitch(t: Trip, f: Pick<FlightOption, "id" | "groupKey">): boolean {
@@ -401,11 +412,18 @@ document.addEventListener("click", async (e) => {
       dlg.close();
       return rerender();
     }
+    case "cost-who": {
+      const shown = viewing?.trips[0] ?? t, who = el.dataset.who!;
+      if (!shown) return;
+      sessionStorage.setItem(`waypoint:costs:${shown.id}`, who);
+      rerender();
+      return [...document.querySelectorAll<HTMLElement>('[data-action="cost-who"]')].find((x) => x.dataset.who === who)?.focus();
+    }
     case "add-hotel":
-      return t && openDialog(hotelForm(t, el.dataset.city));
+      return t && openDialog(hotelForm(d(), t, el.dataset.city));
     case "edit-hotel": {
       const h = t?.hotels.find((x) => x.id === el.dataset.id);
-      return t && h && openDialog(hotelForm(t, h.cityId, h));
+      return t && h && openDialog(hotelForm(d(), t, h.cityId, h));
     }
     case "delete-hotel": {
       if (!t || !confirm("Delete this hotel?")) return;
@@ -625,6 +643,7 @@ document.addEventListener("change", async (e) => {
 });
 
 document.addEventListener("input", (e) => {
+  if ((e.target as HTMLInputElement).name === "who") (e.target as HTMLElement).closest("fieldset")!.querySelectorAll("input").forEach((x) => x.setCustomValidity(""));
   // Changing either date clears the "check out must be after check in" message.
   const dates = (e.target as HTMLElement).closest<HTMLFormElement>("#hotel-form");
   if (dates) $<HTMLInputElement>('[name="checkOut"]', dates).setCustomValidity("");

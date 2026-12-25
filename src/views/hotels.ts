@@ -1,7 +1,7 @@
 import { bookedNights, byCheckIn, cityStays, nightsOf } from "../hotels";
-import type { HotelStay, Trip } from "../model";
+import type { AppData, HotelStay, Trip } from "../model";
 import { esc, fmtDate, fmtK, fmtNum } from "../ui";
-import { ICON } from "./trips";
+import { ICON, readWho, whoField } from "./trips";
 
 const BED = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5v14M3 16h18M21 19v-6a3 3 0 0 0-3-3h-7v6M7 13.5a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6z"/></svg>`;
 /** A checkbox drawn as a bed that turns green. */
@@ -40,7 +40,7 @@ export function hotelsTab(t: Trip, ro = false): string {
       ${lost.length ? `<div class="card grp"><div class="row-h"><div><h3>Not in a city on this trip</h3><p class="muted small">Their city was removed.${ro ? "" : " Edit them to pick another."}</p></div></div>${list(lost)}</div>` : ""}</div>`;
 }
 
-export function hotelForm(t: Trip, cityId?: string, h?: HotelStay): string {
+export function hotelForm(d: AppData, t: Trip, cityId?: string, h?: HotelStay): string {
   const stays = cityStays(t);
   const at = h ? stays.find((s) => s.c.id === h.cityId) : stays.find((s) => s.c.id === cityId) ?? stays.find((s) => bookedNights(t, s.c.id) < s.c.nights) ?? stays[0];
   return `<form id="hotel-form" class="form dlg-form" data-trip="${esc(t.id)}" data-id="${esc(h?.id ?? "")}" autocomplete="off">
@@ -55,6 +55,7 @@ export function hotelForm(t: Trip, cityId?: string, h?: HotelStay): string {
         <label><span>Points (optional)</span><input name="points" type="number" min="0" value="${h?.points ?? ""}"></label>
       </div>
       <label><span>Book on</span><input name="bookOn" maxlength="100" value="${esc(h?.bookOn ?? "")}" placeholder="Hotel site or card portal"></label>
+      ${whoField(d, t, "Who's staying", h?.who)}
       <label><span>Notes</span><textarea name="notes" rows="2" maxlength="1000">${esc(h?.notes ?? "")}</textarea></label>
       <label class="plane-l">${bedBox(`name="booked" ${h?.booked ? "checked" : ""}`)}<span>Booked</span></label>
       <div class="form-foot">${h ? `<button type="button" class="btn danger" data-action="delete-hotel" data-id="${esc(h.id)}">Delete</button>` : "<span></span>"}<button class="btn" type="submit">Save</button></div>
@@ -67,6 +68,6 @@ export function readHotelForm(form: HTMLFormElement): Omit<HotelStay, "id"> {
   const s = (k: string) => String(fd.get(k) ?? "").trim();
   return {
     cityId: s("city"), name: s("name"), checkIn: s("checkIn"), checkOut: s("checkOut"), priceUsd: Number(s("priceUsd") || 0),
-    points: s("points") ? Number(s("points")) : undefined, bookOn: s("bookOn"), notes: s("notes"), booked: fd.has("booked") || undefined,
+    points: s("points") ? Number(s("points")) : undefined, bookOn: s("bookOn"), notes: s("notes"), booked: fd.has("booked") || undefined, who: readWho(form),
   };
 }

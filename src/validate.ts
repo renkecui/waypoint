@@ -20,6 +20,11 @@ const id = (v: unknown): string => {
 const arr = <T>(v: unknown, f: (x: Record<string, unknown>) => T, max = 500): T[] =>
   Array.isArray(v) ? v.slice(0, max).filter((x) => x && typeof x === "object").map((x) => f(x as Record<string, unknown>)) : [];
 
+const ids = (v: unknown): string[] | undefined => {
+  const l = Array.isArray(v) ? v.slice(0, 30).filter((x) => typeof x === "string").map(id) : [];
+  return l.length ? l : undefined;
+};
+
 const account = (a: Record<string, unknown>): LoyaltyAccount => ({
   id: id(a.id),
   programId: str(a.programId, 40),
@@ -72,6 +77,7 @@ const flight = (f: Record<string, unknown>): FlightOption => ({
   bookOn: str(f.bookOn, 100),
   notes: str(f.notes, 1000),
   booked: f.booked === true || undefined,
+  who: ids(f.who),
 });
 
 const hotel = (h: Record<string, unknown>): HotelStay => ({
@@ -85,6 +91,7 @@ const hotel = (h: Record<string, unknown>): HotelStay => ({
   bookOn: str(h.bookOn, 100),
   notes: str(h.notes, 1000),
   booked: h.booked === true || undefined,
+  who: ids(h.who),
 });
 
 export const trip = (t: Record<string, unknown>): Trip => {
