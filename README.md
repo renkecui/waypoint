@@ -15,6 +15,8 @@ with accounts and storage on Firebase's free plan.
 - **Costs:** a ledger of what's locked in or booked, with a running total, for everyone or one
   traveler.
 - **Checklist and notes** per trip.
+- **Edit by chat:** ask for a change in plain English on your own trips, see exactly what it would do,
+  then apply or cancel it. 20 requests a day per person.
 
 ## Privacy and security
 
@@ -39,7 +41,11 @@ The site is public, but trips are not:
   origin (on GitHub Pages, all of the owner's project sites).
 - If two devices edit at once, changes to different trips are both kept. For the same trip,
   the last one to save wins.
-- The Content Security Policy allows network requests only to Firebase. No analytics,
+- **Edit by chat:** the request and the trip go to a small Cloudflare Worker (`worker/`), which asks an AI model
+  for suggested changes. It checks your login, keeps count of requests, and stores and logs nothing else.
+  Traveler names and emails are swapped for stand-ins first; points balances, member numbers, preferences and notes are never sent.
+  `src/edits.ts` checks every suggestion, and nothing is saved until you press Apply.
+- The Content Security Policy allows network requests only to Firebase and that Worker. No analytics,
   cookies, third-party scripts or web fonts.
 - Waypoint never asks for airline, hotel or bank passwords.
 - Loaded data is validated and length-limited, and all text is HTML-escaped when shown.

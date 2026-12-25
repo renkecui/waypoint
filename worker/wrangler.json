@@ -1,0 +1,12 @@
+{
+  "name": "waypoint-ai",
+  "main": "index.js",
+  "compatibility_date": "2026-05-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": false },
+  "ai": { "binding": "AI" },
+  "durable_objects": { "bindings": [{ "name": "COUNTER", "class_name": "Counter" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Counter"] }],
+  "vars": { "ORIGIN": "https://renkecui.github.io", "PROJECT_ID": "waypoint-e2ab7" }
+}

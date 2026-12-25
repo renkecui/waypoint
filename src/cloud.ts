@@ -1,4 +1,4 @@
-import { API_KEY, EMULATOR, PROJECT_ID } from "./config";
+import { AI_URL, API_KEY, EMULATOR, PROJECT_ID } from "./config";
 import type { Member } from "./model";
 import type { ShareChange } from "./share";
 
@@ -220,4 +220,21 @@ export async function deleteAccount(s: Session, shares: ShareChange[], joined: s
   const mine = joined.map((id) => ({ delete: memberName(id, s.uid) }));
   const writes = [{ delete: `${ROOT}/users/${s.uid}` }, ...mine, ...members, ...shares.flatMap((x) => shareWrites(s, x))];
   await call(`${DOCS}:commit`, { method: "POST", headers, body: JSON.stringify({ writes }) });
+}
+
+/** What the chat's helper answers: suggested changes, or a question or refusal in `message`. */
+export interface Answer { changes: unknown; message: string; left: number }
+
+/** Sends one request to the chat's helper. Only the login token identifies the person. */
+export async function ask(s: Session, body: object): Promise<Answer> {
+  let res: Response;
+  const headers = { Authorization: `Bearer ${await token(s)}`, "Content-Type": "application/json" };
+  try {
+    res = await fetch(AI_URL, { method: "POST", headers, body: JSON.stringify(body), cache: "no-store", credentials: "omit", signal: AbortSignal.timeout(45_000) });
+  } catch {
+    throw new CloudError("NETWORK");
+  }
+  const r = await res.json().catch(() => ({}));
+  if (!res.ok) throw new CloudError(String(r?.code ?? "ERROR"), res.status);
+  return { changes: r.changes, message: typeof r.message === "string" ? r.message : "", left: Number(r.left) };
 }

@@ -128,6 +128,10 @@ class Store {
     void this.sync();
   }
 
+  ask(body: object) {
+    return cloud.ask(this.user!, body);
+  }
+
   /** Sends unsaved edits, or fetches the account's copy when there are none. */
   sync(): Promise<void> {
     if (this.running) return this.running;

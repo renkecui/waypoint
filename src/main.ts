@@ -1,4 +1,5 @@
 import "./styles.css";
+import { startChat } from "./chat";
 import { CloudError, sendReset } from "./cloud";
 import { configured } from "./config";
 import { kindOf, removeFlight, replaces, saveFlight, setBooked, toggleLock } from "./flights";
@@ -42,6 +43,13 @@ function setNav(section: string) {
 }
 
 function render(): void {
+  renderPage();
+  const [section, id, sub] = route();
+  // Only on trips of your own, and not over a form that has its own Save.
+  chat.show(store.user && store.ready && section === "trips" && sub !== "edit" ? tripOf(id) : undefined);
+}
+
+function renderPage(): void {
   const [section = "trips", id, sub] = route();
   document.body.classList.toggle("logged-out", !store.user);
   if (!store.user) {
@@ -178,6 +186,16 @@ async function acceptAs(share: string, m: Member, traveler: string) {
   drawn.clear(); // put a failed choice back
   showMembers();
 }
+
+/** Edits by chat, on the trip that is open. */
+const chat = startChat($("#chat"), {
+  data: d,
+  ask: (body) => store.ask(body),
+  save: async (t) => {
+    await store.update((data) => void (data.trips[data.trips.findIndex((x) => x.id === t.id)] = t));
+    rerender();
+  },
+});
 
 /** Redraws a list only when it changed, so a choice being made isn't reset. */
 const drawn = new Map<string, string>();
@@ -720,6 +738,7 @@ store.listen(
   () => {
     if (!store.user) {
       shared = {};
+      chat.clear();
       members.clear();
       standing.clear();
       showMembers();
