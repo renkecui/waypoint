@@ -17,10 +17,12 @@ The site is public, but trips are not:
 
 - Each account's data is one Firestore document. `firestore.rules` lets only that account
   read or change it. The owner of the Firebase project can still see stored data.
-- **Sharing:** a trip's link opens a view-only copy (`shares/{id}`, a random 160-bit id) for
-  anyone who has it and logs in. It leaves out points, member numbers and profile notes, is
-  updated with every save, and stops working when sharing is turned off. The owner can see
-  the email and last visit of each account that opened it; that list is deleted with the link.
+- **Sharing:** a trip's link opens an invitation (`invites/{id}`, a random 160-bit id) with
+  only its title, dates and travelers' names. Someone who logs in can accept and say which
+  traveler they are. The view-only copy of the trip (`shares/{id}`) opens for them once the
+  creator confirms them; `firestore.rules` enforces that. The copy leaves out points, member
+  numbers and profile notes and is updated with every save. The creator sees each person's
+  email and last visit, and can remove them. Turning sharing off deletes all of it.
 - Log in with Google or an email and password. Google login uses Google's own page and a
   one-time check that the answer belongs to the login this tab started.
 - Email login goes straight to Firebase. The password isn't kept. Each device stays logged in

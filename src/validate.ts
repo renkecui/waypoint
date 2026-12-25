@@ -104,5 +104,5 @@ export const trip = (t: Record<string, unknown>): Trip => {
 export function appData(raw: unknown): AppData {
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   return { version: 1, travelers: arr(r.travelers, traveler, 100), trips: arr(r.trips, trip, 200),
-    shared: arr(r.shared, (x) => ({ id: str(x.id, 40), title: str(x.title, 80) || "Shared trip" }), 100).filter((x) => isShareId(x.id)) };
+    shared: arr(r.shared, (x) => ({ id: str(x.id, 40), title: str(x.title, 80) || "Shared trip", startDate: date(x.startDate), endDate: date(x.endDate) }), 100).filter((x) => isShareId(x.id)) };
 }

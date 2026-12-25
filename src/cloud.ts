@@ -1,4 +1,5 @@
 import { API_KEY, EMULATOR, PROJECT_ID } from "./config";
+import type { Member } from "./model";
 import type { ShareChange } from "./share";
 
 // Talks to Firebase over its REST API, so no third-party script runs on the page.
@@ -108,52 +109,83 @@ export async function read(s: Session): Promise<Remote | null> {
   }
 }
 
-/** Someone's shared trip, or null when the link is off. */
-export async function readShare(s: Session, id: string): Promise<string | null> {
+async function getJson(s: Session, path: string): Promise<string | null> {
   const headers = { Authorization: `Bearer ${await token(s)}` };
   try {
-    return (await call(`${DOCS}/shares/${id}`, { headers })).fields?.json?.stringValue ?? null;
+    return (await call(`${DOCS}/${path}`, { headers })).fields?.json?.stringValue ?? null;
+  } catch (e) {
+    if (e instanceof CloudError && e.status === 404) return null;
+    throw e;
+  }
+}
+/** What a share link opens, or null when the link is off. */
+export const readInvite = (s: Session, id: string) => getJson(s, `invites/${id}`);
+/** The whole trip. Only works for its owner and confirmed people. */
+export const readShare = (s: Session, id: string) => getJson(s, `shares/${id}`);
+
+async function commit(s: Session, writes: object[]): Promise<Record<string, any>> {
+  const headers = { Authorization: `Bearer ${await token(s)}`, "Content-Type": "application/json" };
+  return call(`${DOCS}:commit`, { method: "POST", headers, body: JSON.stringify({ writes }) });
+}
+
+const memberName = (id: string, uid: string) => `${ROOT}/shares/${id}/members/${uid}`;
+const member = (x: Record<string, any>): Member => ({
+  uid: String(x.name).split("/").pop()!,
+  email: String(x.fields?.email?.stringValue ?? "").slice(0, 320),
+  verified: x.fields?.verified?.booleanValue === true,
+  traveler: String(x.fields?.traveler?.stringValue ?? "").slice(0, 64),
+  confirmed: x.fields?.status?.stringValue === "confirmed",
+  at: String(x.fields?.at?.timestampValue ?? ""),
+  version: String(x.updateTime ?? ""),
+});
+
+/** Everyone who accepted an invitation to a trip this account shares. */
+export async function readMembers(s: Session, id: string): Promise<Member[]> {
+  const r = await call(`${DOCS}/shares/${id}/members?pageSize=300`, { headers: { Authorization: `Bearer ${await token(s)}` } });
+  return (r.documents ?? []).map(member);
+}
+
+/** This account's own place in someone's trip, or null if it hasn't accepted. */
+export async function readMembership(s: Session, id: string): Promise<Member | null> {
+  try {
+    return member(await call(`${DOCS}/shares/${id}/members/${s.uid}`, { headers: { Authorization: `Bearer ${await token(s)}` } }));
   } catch (e) {
     if (e instanceof CloudError && e.status === 404) return null;
     throw e;
   }
 }
 
-export interface Viewer {
-  email: string;
-  at: string;
+const NOW = [{ fieldPath: "at", setToServerValue: "REQUEST_TIME" }];
+
+/** Accepts an invitation as one of the travelers. */
+export async function join(s: Session, id: string, traveler: string) {
+  // The rules compare these with the login token, so take them from there.
+  const part = (await token(s)).split(".")[1]!.replace(/-/g, "+").replace(/_/g, "/");
+  const t = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(part), (c) => c.charCodeAt(0)))) as { email: string; email_verified?: boolean };
+  const fields = { email: { stringValue: t.email }, verified: { booleanValue: t.email_verified === true }, traveler: { stringValue: traveler }, status: { stringValue: "pending" } };
+  await commit(s, [{ update: { name: memberName(id, s.uid), fields }, updateTransforms: NOW }]);
 }
 
-const listViewers = async (s: Session, id: string): Promise<Record<string, any>[]> =>
-  (await call(`${DOCS}/shares/${id}/viewers?pageSize=300`, { headers: { Authorization: `Bearer ${await token(s)}` } })).documents ?? [];
+/** Notes that this account just opened the trip. */
+export const seen = (s: Session, id: string) =>
+  commit(s, [{ update: { name: memberName(id, s.uid), fields: {} }, updateMask: { fieldPaths: [] }, updateTransforms: NOW, currentDocument: { exists: true } }]);
 
-/** Who has opened a trip this account shares, latest first. */
-export const readViewers = async (s: Session, id: string): Promise<Viewer[]> =>
-  (await listViewers(s, id))
-    .map((x) => ({ email: String(x.fields?.email?.stringValue ?? "").slice(0, 320), at: String(x.fields?.at?.timestampValue ?? "") }))
-    .sort((a, b) => b.at.localeCompare(a.at));
+/** Fails if they changed their answer since the owner's list was loaded. */
+export const confirmMember = (s: Session, id: string, m: Member) =>
+  commit(s, [{ update: { name: memberName(id, m.uid), fields: { status: { stringValue: "confirmed" } } }, updateMask: { fieldPaths: ["status"] }, currentDocument: { updateTime: m.version } }]);
 
-/** Tells a shared trip's owner that this account opened it. */
-export async function recordView(s: Session, id: string) {
-  const t = await token(s);
-  // The rules compare this with the email in the login token, so take it from there.
-  const part = t.split(".")[1]!.replace(/-/g, "+").replace(/_/g, "/");
-  const { email } = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(part), (c) => c.charCodeAt(0)))) as { email: string };
-  const write = {
-    update: { name: `${ROOT}/shares/${id}/viewers/${s.uid}`, fields: { email: { stringValue: email } } },
-    updateTransforms: [{ fieldPath: "at", setToServerValue: "REQUEST_TIME" }],
-  };
-  await call(`${DOCS}:commit`, { method: "POST", headers: { Authorization: `Bearer ${t}`, "Content-Type": "application/json" }, body: JSON.stringify({ writes: [write] }) });
-}
+export const removeMember = (s: Session, id: string, uid: string) => commit(s, [{ delete: memberName(id, uid) }]);
 
-/** Turning a link off also deletes its list of viewers. */
-async function viewerDeletes(s: Session, shares: ShareChange[]) {
+export const writeShares = (s: Session, shares: ShareChange[]) => commit(s, shares.flatMap((x) => shareWrites(s, x)));
+
+/** Turning a link off also deletes its list of people. */
+async function memberDeletes(s: Session, shares: ShareChange[]) {
   const lists = await Promise.all(shares.filter((x) => x.json === null).map((x) =>
-    listViewers(s, x.id).catch((e) => {
+    readMembers(s, x.id).then((l) => l.map((m) => ({ delete: memberName(x.id, m.uid) })), (e) => {
       if (e instanceof CloudError && e.status === 403) return []; // the link is already off
       throw e;
     })));
-  return lists.flat().map((x) => ({ delete: x.name as string }));
+  return lists.flat();
 }
 
 /**
@@ -161,25 +193,25 @@ async function viewerDeletes(s: Session, shares: ShareChange[]) {
  * Shared copies are saved in the same step, so they always match the account's data.
  */
 export async function write(s: Session, json: string, version: string | null, shares: ShareChange[]): Promise<string> {
-  const headers = { Authorization: `Bearer ${await token(s)}`, "Content-Type": "application/json" };
   const update = { update: { name: `${ROOT}/users/${s.uid}`, fields: { json: { stringValue: json } } }, currentDocument: version ? { updateTime: version } : { exists: false } };
-  const writes = [update, ...(await viewerDeletes(s, shares)), ...shares.map((x) => shareWrite(s, x))];
-  const r = await call(`${DOCS}:commit`, { method: "POST", headers, body: JSON.stringify({ writes }) });
+  const writes = [update, ...(await memberDeletes(s, shares)), ...shares.flatMap((x) => shareWrites(s, x))];
+  const r = await commit(s, writes);
   return r.writeResults[0].updateTime;
 }
 
-const shareWrite = (s: Session, x: ShareChange) =>
-  x.json === null
-    ? { delete: `${ROOT}/shares/${x.id}` }
-    : { update: { name: `${ROOT}/shares/${x.id}`, fields: { owner: { stringValue: s.uid }, json: { stringValue: x.json } } } };
+const shareWrites = (s: Session, x: ShareChange) =>
+  Object.entries({ shares: x.json, invites: x.json && (x.invite ?? "{}") }).map(([kind, json]) =>
+    json === null
+      ? { delete: `${ROOT}/${kind}/${x.id}` }
+      : { update: { name: `${ROOT}/${kind}/${x.id}`, fields: { owner: { stringValue: s.uid }, json: { stringValue: json } } } });
 
 /** Deletes the login first: Firebase refuses that when the login is old, and then nothing is lost. */
-export async function deleteAccount(s: Session, shares: ShareChange[], viewed: string[]) {
+export async function deleteAccount(s: Session, shares: ShareChange[], joined: string[]) {
   const t = await token(s);
-  const viewers = await viewerDeletes(s, shares);
+  const members = await memberDeletes(s, shares);
   await post("delete", { idToken: t });
   const headers = { Authorization: `Bearer ${t}`, "Content-Type": "application/json" };
-  const mine = viewed.map((id) => ({ delete: `${ROOT}/shares/${id}/viewers/${s.uid}` }));
-  const writes = [{ delete: `${ROOT}/users/${s.uid}` }, ...mine, ...viewers, ...shares.map((x) => shareWrite(s, x))];
+  const mine = joined.map((id) => ({ delete: memberName(id, s.uid) }));
+  const writes = [{ delete: `${ROOT}/users/${s.uid}` }, ...mine, ...members, ...shares.flatMap((x) => shareWrites(s, x))];
   await call(`${DOCS}:commit`, { method: "POST", headers, body: JSON.stringify({ writes }) });
 }

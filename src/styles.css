@@ -455,9 +455,6 @@ body { overflow-wrap: break-word; -webkit-text-size-adjust: 100%; text-size-adju
 .hero-top .chip { margin-left: auto; white-space: nowrap; }
 @media (max-width: 760px) { .hero-top { gap: 12px; letter-spacing: .04em; } .hero-top .back { letter-spacing: .04em; } }
 .sec { margin: 40px 0 14px; font: 600 24px var(--serif); }
-.shared-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
-.shared-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; }
-.shared-list a { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 700; text-decoration: none; }
 
 /* ---------- jump from the map to a city ---------- */
 .map-go { cursor: pointer; -webkit-tap-highlight-color: transparent; }
@@ -481,10 +478,32 @@ dialog#dlg:has(.share-b) { width: min(380px, calc(100vw - 24px)); }
 .share-b { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
 .share-b input, .share-b .err { flex: 1 0 100%; min-width: 0; }
 .share-b .btn { min-height: 40px; padding: 8px 18px; font-size: 14px; }
-.viewers { flex: 1 0 100%; min-width: 0; border-top: 1px solid var(--line); padding-top: 14px; font-size: 14px; }
-.viewers h4 { margin: 0 0 6px; font: 700 14px var(--sans); }
-.viewers p { margin: 0; }
-.viewers ul { list-style: none; margin: 0; padding: 0; max-height: 200px; overflow-y: auto; }
-.viewers li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 6px 0; }
-.viewers li span { min-width: 0; overflow-wrap: anywhere; }
-.viewers small { flex: none; color: var(--ink-soft); }
+.people-in { flex: 1 0 100%; min-width: 0; border-top: 1px solid var(--line); padding-top: 14px; font-size: 14px; }
+.people-in h4 { margin: 0 0 6px; font: 700 14px var(--sans); }
+.people-in p { margin: 0; }
+.people-in ul { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow-y: auto; }
+.people-in li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 12px; padding: 8px 0; }
+.who { display: grid; flex: 1 1 150px; min-width: 0; overflow-wrap: anywhere; }
+.who small { color: var(--ink-soft); }
+.acts { display: inline-flex; gap: 8px; }
+.people-in .acts .btn { min-height: 36px; padding: 6px 14px; font-size: 13px; }
+
+/* ---------- invitations ---------- */
+.picks { border: 0; margin: 0; padding: 0; display: grid; gap: 8px; text-align: left; }
+.picks legend { font-weight: 700; margin-bottom: 8px; padding: 0; }
+.pick { display: flex !important; flex-direction: row !important; align-items: center; gap: 12px; padding: 10px 14px; border: 1.5px solid var(--line); border-radius: 14px; cursor: pointer; }
+.pick:has(input:checked) { border-color: var(--terra); background: #fff; }
+.pick input { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--terra); }
+.pick > span:last-child { min-width: 0; overflow-wrap: anywhere; font-size: 16px; font-weight: 600; color: var(--ink); }
+.shared-card { position: relative; display: grid; }
+.shared-card > .icon { position: absolute; top: 12px; right: 12px; background: var(--card); }
+#requests { border: 0; padding: 0; }
+
+/* ---------- requests button ---------- */
+.bell { position: relative; flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin-left: 10px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--card); color: var(--ink); cursor: pointer; }
+.bell svg { width: 21px; height: 21px; }
+.bell:hover { background: #fff; }
+.count { position: absolute; top: -4px; right: -4px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: var(--terra); color: #fff; font: 700 12px/20px var(--sans); text-align: center; }
+.count[hidden], .logged-out .bell { display: none; }
+.topnav { margin-left: auto; }
+@media (max-width: 440px) { body:not(.logged-out) .logo span { display: none; } .bell { margin-left: 6px; } }

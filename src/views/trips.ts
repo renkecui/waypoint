@@ -1,7 +1,6 @@
-import type { Viewer } from "../cloud";
 import { AIRPORTS, CITIES, findCity } from "../data/places";
 import { programById } from "../data/programs";
-import type { AppData, FlightOption, Traveler, Trip, TripCity } from "../model";
+import type { AppData, FlightOption, Member, SharedTrip, Traveler, Trip, TripCity } from "../model";
 import { addDays, cityColor, coverArt, days, esc, fmtDate, fmtK, fmtNum, fmtRange, seedOf, uid, weekdays, today } from "../ui";
 import { landmarkArt, landmarkFor } from "../landmarks";
 import { routeMap } from "../map";
@@ -24,10 +23,20 @@ const when = (t: Trip) => (t.startDate ? fmtRange(t.startDate, t.endDate) : `${t
 
 /* ---------- list ---------- */
 
-export function tripsList(d: AppData): string {
+/** Where someone stands with a trip they were invited to. */
+export type Standing = "invited" | "pending" | "confirmed" | "off";
+const STANDING: Record<Standing, string> = { invited: "Invitation", pending: "Waiting to be confirmed", confirmed: "Shared with you", off: "No longer shared" };
+
+const sharedCard = (x: SharedTrip, s?: Standing) => `<div class="shared-card"><a class="trip-card" href="#/shared/${esc(x.id)}">
+        <div class="trip-art">${coverArt([0, 1, 2, 3].map(cityColor), seedOf(x.id))}<span class="chip${s === "invited" ? " warn" : ""}">${s ? STANDING[s] : "Shared"}</span></div>
+        <div class="trip-body"><h2>${esc(x.title)}</h2><p class="muted">${esc(x.startDate ? fmtRange(x.startDate, x.endDate) : "Dates not set")}</p></div></a>
+        <button class="icon" data-action="forget-share" data-id="${esc(x.id)}" aria-label="Remove ${esc(x.title)} from your trips">✕</button></div>`;
+
+export function tripsList(d: AppData, standing: Map<string, Standing> = new Map()): string {
+  const count = d.trips.length + d.shared.length;
   const people = byId(d);
   return `<section class="page">
-    <header class="page-h row-h"><div><p class="kicker">Planner · ${d.trips.length} trip${d.trips.length === 1 ? "" : "s"}</p><h1 class="display">Where to next?</h1></div>
+    <header class="page-h row-h"><div><p class="kicker">Planner · ${count} trip${count === 1 ? "" : "s"}</p><h1 class="display">Where to next?</h1></div>
       <a class="btn" href="#/trips/new">+ New trip</a></header>
     <div class="trip-grid">
       ${d.trips
@@ -44,10 +53,10 @@ export function tripsList(d: AppData): string {
         </div></a>`,
         )
         .join("")}
+      ${d.shared.map((x) => sharedCard(x, standing.get(x.id))).join("")}
       <a class="trip-card add" href="#/trips/new"><span class="plus">+</span><h2>New trip</h2><p class="muted">Cities, dates and who's going</p></a>
-      ${d.trips.length === 0 ? `<div class="trip-card add"><h2>Just looking?</h2><p class="muted">Load a sample trip with two made-up travelers.</p><button class="btn ghost" data-action="load-sample">Load sample trip</button></div>` : ""}
+      ${count === 0 ? `<div class="trip-card add"><h2>Just looking?</h2><p class="muted">Load a sample trip with two made-up travelers.</p><button class="btn ghost" data-action="load-sample">Load sample trip</button></div>` : ""}
     </div>
-    ${d.shared.length ? `<h2 class="sec">Shared with you</h2><ul class="shared-list">${d.shared.map((x) => `<li class="card"><a href="#/shared/${esc(x.id)}">${esc(x.title)}</a><button class="icon" data-action="forget-share" data-id="${esc(x.id)}" aria-label="Remove ${esc(x.title)} from this list">✕</button></li>`).join("")}</ul>` : ""}
   </section>`;
 }
 
@@ -173,7 +182,7 @@ const ICON = {
 };
 
 /** `viewing` is the share id when this is someone else's trip: same pages, nothing to change. */
-export function tripPage(d: AppData, t: Trip, tab: TripTab, viewing?: string): string {
+export function tripPage(d: AppData, t: Trip, tab: TripTab, viewing?: string, as = ""): string {
   const ro = !!viewing, base = ro ? `#/shared/${viewing}` : `#/trips/${esc(t.id)}`;
   const people = byId(d);
   const nights = t.cities.reduce((n, c) => n + c.nights, 0);
@@ -181,7 +190,7 @@ export function tripPage(d: AppData, t: Trip, tab: TripTab, viewing?: string): s
   return `<section class="trip-hero">
     <div class="hero-art">${coverArt(t.cities.map((_, i) => cityColor(i)), seedOf(t.id) + 4)}</div>
     <div class="hero-in">
-      <div class="hero-top"><a href="#/trips" class="back">← Trips</a><span>${esc(when(t))}${t.flexibleDates ? " · flexible" : ""}</span>${ro ? `<span class="chip">View only</span>` : ""}</div>
+      <div class="hero-top"><a href="#/trips" class="back">← Trips</a><span>${esc(when(t))}${t.flexibleDates ? " · flexible" : ""}</span>${ro ? `<span class="chip">View only${as ? ` · ${esc(as)}` : ""}</span>` : ""}</div>
       <h1 class="poster">${esc(t.title)}</h1>
       <p class="hero-tag">${esc(t.cities.map((c) => c.name).join(" → ") || "No cities yet")}</p>
       ${ro ? "" : `<div class="hero-acts"><button class="btn" data-action="share">${ICON.share}${t.shareId ? "Manage sharing" : "Share trip"}</button><a class="btn ghost" href="${base}/edit">${ICON.edit}Edit trip</a></div>`}
@@ -390,10 +399,50 @@ function notesTab(t: Trip, ro: boolean): string {
   </div>`;
 }
 
-export function viewerList(v: Viewer[]): string {
-  if (!v.length) return `<p class="muted">No one yet</p>`;
-  const when = (at: string) => (Number.isNaN(Date.parse(at)) ? "" : new Date(at).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }));
-  return `<ul>${v.map((x) => `<li><span>${esc(x.email)}</span><small>${esc(when(x.at))}</small></li>`).join("")}</ul>`;
+/** The traveler someone says they are, as named on the trip. */
+export const travelerName = (d: AppData, id: string) => d.travelers.find((p) => p.id === id)?.name ?? "";
+
+const memberActs = (id: string, m: Member) =>
+  `<span class="acts">${m.confirmed ? "" : `<button class="btn" data-action="member-ok" data-share="${esc(id)}" data-uid="${esc(m.uid)}">Confirm</button>`}<button class="btn ghost" data-action="member-no" data-share="${esc(id)}" data-uid="${esc(m.uid)}">${m.confirmed ? "Remove" : "Decline"}</button></span>`;
+
+export function memberList(d: AppData, id: string, list: Member[]): string {
+  if (!list.length) return `<p class="muted">No one has accepted yet</p>`;
+  const seen = (at: string) => (Number.isNaN(Date.parse(at)) ? "" : `Last opened ${new Date(at).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}`);
+  return `<ul>${[...list]
+    .sort((a, b) => Number(a.confirmed) - Number(b.confirmed) || b.at.localeCompare(a.at))
+    .map((m) => `<li><span class="who"><b>${esc(travelerName(d, m.traveler) || "Not on the traveler list")}</b><span>${esc(m.email)}</span><small>${m.confirmed ? esc(seen(m.at)) : `Wants to join${m.verified ? "" : " · email not verified"}`}</small></span>${memberActs(id, m)}</li>`)
+    .join("")}</ul>`;
+}
+
+/** What the bell opens: everyone waiting for this account's OK. */
+export function requestList(d: AppData, asks: { trip: Trip; m: Member }[]): string {
+  if (!asks.length) return `<p class="muted">No requests right now</p>`;
+  return `<ul>${asks
+    .map(({ trip, m }) => {
+      const as = travelerName(d, m.traveler);
+      return `<li><span class="who"><b>${esc(m.email)}</b><span>Wants to join ${esc(trip.title)}${as ? ` as ${esc(as)}` : ""}</span>${as ? "" : "<small>Not on the traveler list</small>"}${m.verified ? "" : "<small>Email not verified</small>"}</span>${memberActs(trip.shareId!, m)}</li>`;
+    })
+    .join("")}</ul>`;
+}
+export const requestDialog = (list: string) =>
+  `<div class="fd-h"><h3>Requests</h3><button class="x" data-action="close" aria-label="Close">✕</button></div>
+    <div class="fd-b share-b"><div class="people-in" id="requests" aria-live="polite">${list}</div></div>`;
+
+export function invitePage(invite: AppData, me: Member | null): string {
+  const t = invite.trips[0]!;
+  const head = `<p class="kicker">${me ? "Waiting to be confirmed" : "You're invited"}</p><h1 class="display sm">${esc(t.title)}</h1><p class="muted">${esc(t.startDate ? fmtRange(t.startDate, t.endDate) : "Dates not set")}</p>`;
+  if (me) {
+    const as = travelerName(invite, me.traveler);
+    return `<section class="page narrow center"><div class="card lock-card">${head}
+      <p>You accepted${as ? ` as <b>${esc(as)}</b>` : ""}. The trip opens here once its creator confirms you.</p>
+      <button class="btn ghost" data-action="invite-change">Change my answer</button></div></section>`;
+  }
+  const option = (id: string, label: string, face = "") => `<label class="pick"><input type="radio" name="traveler" value="${esc(id)}" required>${face}<span>${esc(label)}</span></label>`;
+  return `<section class="page narrow center"><div class="card lock-card">${head}
+    <form id="invite-form" class="form">
+      <fieldset class="picks"><legend>Which traveler are you?</legend>${invite.travelers.map((p) => option(p.id, p.name, avatar(p))).join("")}${option("", "I'm not on this list")}</fieldset>
+      <button class="btn" type="submit">Accept trip</button>
+    </form></div></section>`;
 }
 
 export function shareDialog(t: Trip, saved: boolean): string {
@@ -404,7 +453,7 @@ export function shareDialog(t: Trip, saved: boolean): string {
         ? `${saved ? "" : `<p class="err">Not saved yet. The link works once you're back online.</p>`}<input id="share-link" readonly aria-label="Link" value="${esc(link)}">
       <button class="btn" data-action="share-copy">${"share" in navigator ? "Send link" : "Copy link"}</button>
       <button class="btn danger" data-action="share-off">Stop sharing</button>
-      <div class="viewers"><h4>Viewed by</h4><div id="viewers" aria-live="polite"><p class="muted">Loading…</p></div></div>`
+      <div class="people-in"><h4>People</h4><div id="members" aria-live="polite"><p class="muted">Loading…</p></div></div>`
         : `<button class="btn" data-action="share-on">Create link</button>`
     }</div>`;
 }

@@ -1,8 +1,8 @@
 import * as cloud from "./cloud";
 import { deriveKey, isSealed, open, unb64 } from "./crypto";
 import { merge } from "./merge";
-import { emptyData, type AppData } from "./model";
-import { readShared, shareChanges } from "./share";
+import { emptyData, type AppData, type Member } from "./model";
+import { allShares, readShared, shareChanges } from "./share";
 import { appData } from "./validate";
 
 const SESSION = "waypoint:session";
@@ -36,6 +36,7 @@ class Store {
   private rev = 0;
   private running: Promise<void> | null = null;
   private visits = new Map<string, number>();
+  private invited = new Set<string>();
   private onChange: () => void = () => {};
   private onStatus: () => void = () => {};
 
@@ -196,21 +197,46 @@ class Store {
     this.version = r?.version ?? null;
   }
 
-  /** The trip behind a share link, or null when the link is off. */
-  async openShare(id: string): Promise<AppData | null> {
+  /* ---------- sharing ---------- */
+
+  /** Where this account stands with a share link. `trip` is there once the creator has confirmed. */
+  async openShare(id: string): Promise<{ invite: AppData; me: Member | null; trip?: AppData } | null> {
     const who = this.user!;
-    const json = await cloud.readShare(who, id);
-    const d = json ? readShared(json) : null;
-    if (!d?.trips.length) return null;
+    const [json, me] = await Promise.all([cloud.readInvite(who, id), cloud.readMembership(who, id)]);
+    if (!json) return null;
+    const invite = readShared(json);
+    if (!me?.confirmed) return { invite, me };
+    const copy = await cloud.readShare(who, id);
+    if (!copy) return null;
     const visit = `${who.uid}/${id}`;
     if (Date.now() - (this.visits.get(visit) ?? 0) > 600_000) {
       this.visits.set(visit, Date.now());
-      cloud.recordView(who, id).catch(() => this.visits.delete(visit)); // the trip opens either way
+      cloud.seen(who, id).catch(() => this.visits.delete(visit)); // the trip opens either way
     }
-    return d;
+    return { invite, me, trip: readShared(copy) };
   }
 
-  viewers = (id: string) => cloud.readViewers(this.user!, id);
+  join = (id: string, traveler: string) => cloud.join(this.user!, id, traveler);
+  leave = (id: string) => cloud.removeMember(this.user!, id, this.user!.uid);
+  /** This account's place in someone's trip, or undefined when the link is off. */
+  async membership(id: string): Promise<Member | null | undefined> {
+    const [json, me] = await Promise.all([cloud.readInvite(this.user!, id), cloud.readMembership(this.user!, id)]);
+    return json ? me : undefined;
+  }
+  confirm = (id: string, m: Member) => cloud.confirmMember(this.user!, id, m);
+  remove = (id: string, uid: string) => cloud.removeMember(this.user!, id, uid);
+
+  /** People on a trip this account shares. */
+  async members(id: string): Promise<Member[]> {
+    const who = this.user!;
+    // Links made before invitations existed don't have one yet.
+    if (!this.invited.has(id)) {
+      const share = allShares(this.base).find((x) => x.id === id);
+      if (share && !(await cloud.readInvite(who, id))) await cloud.writeShares(who, [share]);
+      this.invited.add(id);
+    }
+    return cloud.readMembers(who, id);
+  }
 
   /* ---------- backups and older data ---------- */
 

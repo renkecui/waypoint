@@ -8,9 +8,9 @@ import { store } from "./store";
 import { download, $, uid } from "./ui";
 import { accountPage, loginPage, STATUS, type LoginMode } from "./views/account";
 import { accountRowHtml, readTravelerForm, travelerForm, travelerProfile, travelersList } from "./views/travelers";
-import type { AppData, Trip } from "./model";
+import type { AppData, Member, Trip } from "./model";
 import { isShareId } from "./validate";
-import { cityRowHtml, flightDetail, flightForm, readFlightForm, readTripForm, shareDialog, travelerRowHtml, TRIP_TABS, tripForm, tripPage, tripsList, viewerList, type TripTab } from "./views/trips";
+import { cityRowHtml, flightDetail, flightForm, invitePage, memberList, readFlightForm, readTripForm, requestDialog, requestList, shareDialog, travelerRowHtml, TRIP_TABS, tripForm, tripPage, tripsList, travelerName, type Standing, type TripTab } from "./views/trips";
 
 const app = $("#app");
 const dlg = $<HTMLDialogElement>("#dlg");
@@ -76,7 +76,8 @@ function render(): void {
   } else if (section === "shared") {
     setNav("trips");
     const v = shared.id === id ? shared.data : undefined;
-    if (v) (html = tripPage(v, v.trips[0]!, tabOf(sub), id)), (title = v.trips[0]!.title);
+    if (v) (html = tripPage(v, v.trips[0]!, tabOf(sub), id, travelerName(v, shared.me?.traveler ?? ""))), (title = v.trips[0]!.title);
+    else if (shared.id === id && shared.invite) (html = invitePage(shared.invite, shared.changing ? null : shared.me ?? null)), (title = shared.invite.trips[0]!.title);
     else if (shared.id === id && shared.state === "off") html = notice("This link isn't active", "Ask for a new one if you still need to see the trip.", `<a class="btn" href="#/trips">Your trips</a>`);
     else if (shared.id === id && shared.state === "failed") html = notice("Couldn't load the trip", "", `<button class="btn" data-action="retry-share">Try again</button>`);
     else html = `<p class="loading">Loading the trip…</p>`;
@@ -94,7 +95,7 @@ function render(): void {
     } else if (id) {
       html = notice("This trip isn't in your account", "If someone sent you this link, ask them to open the trip, tap Share trip and send you that link instead.", `<a class="btn" href="#/trips">Your trips</a>`);
       title = "Trip not found";
-    } else html = tripsList(d());
+    } else html = tripsList(d(), standing);
   }
   const old = store.oldData()
     ? `<div class="banner" role="note"><span>This browser has trips from before you had an account.</span> <button class="btn" data-action="add-old">Add to my account</button> <button class="btn ghost" data-action="drop-old">Delete them</button></div>` : "";
@@ -109,37 +110,78 @@ const notice = (h: string, p: string, action: string) =>
 
 /* ---------- trips shared by others ---------- */
 
-let shared: { id?: string; data?: AppData; state?: "loading" | "off" | "failed" } = {};
+type Shared = { id?: string; state?: "loading" | "off" | "failed"; invite?: AppData; me?: Member | null; data?: AppData; changing?: boolean };
+let shared: Shared = {};
 
 async function loadShared(id: string) {
   if (shared.id !== id) shared = { id, state: "loading" };
-  let next: typeof shared;
+  let next: Shared;
   try {
-    const data = isShareId(id) ? await store.openShare(id) : null;
-    next = data ? { id, data } : { id, state: "off" };
+    const r = isShareId(id) ? await store.openShare(id) : null;
+    next = r ? { id, invite: r.invite, me: r.me, data: r.trip, changing: r.me && !r.me.confirmed ? shared.changing : undefined } : { id, state: "off" };
   } catch {
-    next = shared.data ? shared : { id, state: "failed" }; // keep showing what we have when offline
+    next = shared.invite ? shared : { id, state: "failed" }; // keep showing what we have when offline
   }
   if (shared.id !== id || !store.user) return;
-  const changed = JSON.stringify(next) !== JSON.stringify(shared);
+  const view = (x: Shared) => JSON.stringify([x.state, x.invite, x.data, x.me?.traveler, x.me?.confirmed]);
+  const changed = view(next) !== view(shared);
   shared = next;
-  const title = next.data?.trips[0]?.title, known = d().shared.find((x) => x.id === id);
-  if (title && known?.title !== title)
-    await store.update((data) => void (data.shared = [{ id, title }, ...data.shared.filter((x) => x.id !== id)]));
+  if (next.state !== "failed") standing.set(id, next.state === "off" ? "off" : standingOf(next.me));
+  const t = next.invite?.trips[0];
+  if (t) {
+    // It joins their trips as soon as they open the link.
+    const entry = { id, title: t.title, startDate: t.startDate, endDate: t.endDate };
+    if (JSON.stringify(d().shared.find((x) => x.id === id)) !== JSON.stringify(entry))
+      await store.update((data) => void (data.shared = [entry, ...data.shared.filter((x) => x.id !== id)]));
+  }
   if (changed && route()[0] === "shared" && !dlg.open) rerender();
+}
+
+const standing = new Map<string, Standing>();
+const standingOf = (me?: Member | null): Standing => (!me ? "invited" : me.confirmed ? "confirmed" : "pending");
+/** People on each trip this account shares, by share id. */
+const members = new Map<string, Member[]>();
+
+/** Checks who asked to join this account's trips, and where its own invitations stand. */
+async function refreshPeople() {
+  const who = store.user;
+  if (!who || !store.ready || store.unsaved) return;
+  const before = JSON.stringify([[...members], [...standing]]);
+  await Promise.all([
+    ...d().trips.flatMap((t) => (t.shareId ? [store.members(t.shareId).then((l) => void members.set(t.shareId!, l))] : [])),
+    ...d().shared.map((x) => store.membership(x.id).then((m) => void standing.set(x.id, m === undefined ? "off" : standingOf(m)))),
+  ].map((p) => p.catch(() => {}))); // offline: keep what we have
+  if (store.user !== who) return;
+  if (JSON.stringify([[...members], [...standing]]) !== before && !busy() && route()[0] !== "shared") rerender();
+  showMembers();
+}
+
+const asks = () => d().trips.flatMap((trip) => (members.get(trip.shareId ?? "") ?? []).filter((m) => !m.confirmed).map((m) => ({ trip, m })));
+
+/** Updates the bell and any open list of people. */
+function showMembers() {
+  const waiting = asks(), bell = $("#bell"), count = $(".count", bell);
+  bell.setAttribute("aria-label", `Join requests: ${waiting.length || "none"}`);
+  count.hidden = !waiting.length;
+  count.textContent = String(waiting.length);
+  const open = document.querySelector("#requests");
+  if (open) open.innerHTML = requestList(d(), waiting);
+  const box = document.querySelector<HTMLElement>("#members"), list = members.get(box?.dataset.share ?? "");
+  if (box && list) box.innerHTML = memberList(d(), box.dataset.share!, list);
 }
 
 async function openShareDialog(t: Trip) {
   openDialog(shareDialog(t, !store.unsaved));
-  const box = document.querySelector("#viewers");
+  const box = document.querySelector<HTMLElement>("#members");
   if (!box || !t.shareId) return;
-  let html: string;
+  box.dataset.share = t.shareId;
+  showMembers();
   try {
-    html = viewerList(await store.viewers(t.shareId));
+    members.set(t.shareId, await store.members(t.shareId));
+    showMembers();
   } catch {
-    html = `<p class="muted">Couldn't load this list.</p>`;
+    if (!members.has(t.shareId)) box.innerHTML = `<p class="muted">Couldn't load this list.</p>`;
   }
-  box.innerHTML = html;
 }
 
 const rerender = () => {
@@ -167,6 +209,20 @@ document.addEventListener("submit", async (e) => {
   e.preventDefault();
   const [, id] = route();
   switch (form.id) {
+    case "invite-form": {
+      const pick = new FormData(form).get("traveler"), button = form.querySelector("button")!;
+      if (pick === null || !id) return;
+      button.disabled = true;
+      try {
+        await store.join(id, String(pick));
+      } catch (err) {
+        button.disabled = false;
+        return flash((err as CloudError).code === "NETWORK" ? "No connection. Try again." : "Couldn't accept. Reload and try again.");
+      }
+      shared.changing = undefined;
+      await loadShared(id);
+      return rerender();
+    }
     case "login-form": {
       const fd = new FormData(form), mode = form.dataset.login as LoginMode;
       const email = String(fd.get("email") ?? "").trim();
@@ -369,8 +425,36 @@ document.addEventListener("click", async (e) => {
       return;
     }
     case "forget-share":
+      if (standing.get(el.dataset.id!) !== "off" && !confirm("Remove this trip from your list? You'd need the link and the creator's OK to get it back.")) return;
+      try {
+        await store.leave(el.dataset.id!);
+      } catch {
+        return flash("Couldn't remove it. Check your internet and try again.");
+      }
+      if (shared.id === el.dataset.id) shared = {};
+      standing.delete(el.dataset.id!);
       await store.update((data) => void (data.shared = data.shared.filter((x) => x.id !== el.dataset.id)));
       return rerender();
+    case "invite-change":
+      shared.changing = true;
+      return render();
+    case "requests":
+      openDialog(requestDialog(requestList(d(), asks())));
+      return refreshPeople();
+    case "member-ok":
+    case "member-no": {
+      const share = el.dataset.share!, m = members.get(share)?.find((x) => x.uid === el.dataset.uid);
+      if (!m) return;
+      if (action === "member-no" && m.confirmed && !confirm(`Remove ${m.email}? They won't be able to see the trip anymore.`)) return;
+      try {
+        await (action === "member-ok" ? store.confirm(share, m) : store.remove(share, m.uid));
+        flash(action === "member-ok" ? `${m.email} can now see the trip.` : m.confirmed ? "Removed." : "Declined.");
+      } catch (err) {
+        flash((err as CloudError).code === "NETWORK" ? "No connection. Try again." : "Their answer changed. Check it and try again.");
+      }
+      await refreshPeople();
+      return;
+    }
     case "retry-share":
       shared = {};
       return render();
@@ -528,9 +612,13 @@ store.listen(
   () => {
     if (!store.user) {
       shared = {};
+      members.clear();
+      standing.clear();
+      showMembers();
       if (dlg.open) dlg.close();
       render();
     } else if (!busy() || app.querySelector(".loading")) rerender();
+    void refreshPeople();
   },
   () => {
     const el = document.getElementById("sync-status");
@@ -542,9 +630,18 @@ addEventListener("online", () => void store.sync());
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) return;
   void store.sync();
+  checkShares();
+});
+function checkShares() {
   const [section, id] = route();
   if (store.ready && section === "shared" && id) void loadShared(id);
-});
+  void refreshPeople();
+}
+// Answers from the other side show up without a reload.
+setInterval(() => {
+  const waiting = route()[0] === "shared" && !shared.data;
+  if (!document.hidden && store.user && (waiting || d().trips.some((t) => t.shareId))) checkShares();
+}, 30_000);
 addEventListener("hashchange", () => {
   if (dlg.open) dlg.close();
   render();
@@ -564,3 +661,4 @@ if (back && "token" in back) {
 }
 if (!location.hash) history.replaceState(null, "", store.user ? "#/trips" : "#/login");
 render();
+void refreshPeople();

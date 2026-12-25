@@ -69,16 +69,35 @@ export interface Trip {
   todos: { id: string; text: string; done: boolean }[];
   notes: string;
   created: string;
-  /** Set while a view-only link is on. */
+  /** Set while a share link is on. */
   shareId?: string;
+}
+
+export interface SharedTrip {
+  id: string;
+  title: string;
+  startDate: string;
+  endDate: string;
+}
+
+/** Someone who accepted an invitation. They see the trip once its creator confirms them. */
+export interface Member {
+  uid: string;
+  email: string;
+  /** Whether the login service has checked that the email is theirs. */
+  verified: boolean;
+  traveler: string; // Traveler id, or "" if not on the list
+  confirmed: boolean;
+  at: string; // last time they opened the trip
+  version: string;
 }
 
 export interface AppData {
   version: 1;
   travelers: Traveler[];
   trips: Trip[];
-  /** Other people's trips opened from a link. `id` is the share id. */
-  shared: { id: string; title: string }[];
+  /** Other people's trips this account was invited to. `id` is the share id. */
+  shared: SharedTrip[];
 }
 
 export const emptyData = (): AppData => ({ version: 1, travelers: [], trips: [], shared: [] });

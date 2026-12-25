@@ -10,33 +10,57 @@ service cloud.firestore {
         && request.resource.data.json.size() < 900000;
     }
 
-    // A view-only copy of one trip. The long random id is the key: anyone logged in who
-    // has it can open that copy. Copies can't be listed, and only their owner can change them.
-    match /shares/{id} {
-      function valid() {
-        return request.resource.data.keys().hasOnly(['json', 'owner'])
-          && request.resource.data.owner == request.auth.uid
-          && request.resource.data.json is string
-          && request.resource.data.json.size() < 900000;
-      }
+    function shareOwner(id) {
+      return get(/databases/$(database)/documents/shares/$(id)).data.owner;
+    }
+    function validCopy() {
+      return request.resource.data.keys().hasOnly(['json', 'owner'])
+        && request.resource.data.owner == request.auth.uid
+        && request.resource.data.json is string
+        && request.resource.data.json.size() < 900000;
+    }
+
+    // What a share link opens: the trip's title, dates and travelers' names. The long random
+    // id is the key: anyone logged in who has it can read the invitation. No listing.
+    match /invites/{id} {
       allow get: if request.auth != null;
-      allow create: if request.auth != null && id.size() == 40 && valid();
-      allow update: if request.auth != null && resource.data.owner == request.auth.uid && valid();
+      allow create, update: if request.auth != null && validCopy()
+        && (resource == null || resource.data.owner == request.auth.uid)
+        && getAfter(/databases/$(database)/documents/shares/$(id)).data.owner == request.auth.uid;
+      // A missing invitation mustn't stop the owner from turning the share off.
+      allow delete: if request.auth != null && (resource == null || resource.data.owner == request.auth.uid);
+    }
+
+    // A view-only copy of the whole trip, for its owner and the people the owner confirmed.
+    match /shares/{id} {
+      allow get: if request.auth != null && (resource.data.owner == request.auth.uid
+        || get(/databases/$(database)/documents/shares/$(id)/members/$(request.auth.uid)).data.status == 'confirmed');
+      allow create: if request.auth != null && id.size() == 40 && validCopy();
+      allow update: if request.auth != null && resource.data.owner == request.auth.uid && validCopy();
       allow delete: if request.auth != null && resource.data.owner == request.auth.uid;
 
-      // Who has opened it. People can only record themselves, with their real login email
-      // and the real time. Only the trip's owner can read the list.
-      match /viewers/{uid} {
-        function owner() {
-          return get(/databases/$(database)/documents/shares/$(id)).data.owner;
+      // People who accepted. They can only ask for themselves, with their real login email,
+      // and always start as pending. Only the owner can confirm them or see the list.
+      match /members/{uid} {
+        function asks() {
+          return request.resource.data.keys().hasOnly(['email', 'verified', 'traveler', 'status', 'at'])
+            && request.resource.data.email == request.auth.token.email
+            && request.resource.data.verified == request.auth.token.email_verified
+            && request.resource.data.traveler is string
+            && request.resource.data.traveler.size() <= 64
+            && request.resource.data.status == 'pending'
+            && request.resource.data.at == request.time;
         }
-        allow list: if request.auth != null && owner() == request.auth.uid;
-        allow create, update: if request.auth != null && request.auth.uid == uid
-          && owner() != uid
-          && request.resource.data.keys().hasOnly(['email', 'at'])
-          && request.resource.data.email == request.auth.token.email
-          && request.resource.data.at == request.time;
-        allow delete: if request.auth != null && (request.auth.uid == uid || owner() == request.auth.uid);
+        function changes(fields) {
+          return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields);
+        }
+        allow get: if request.auth != null && (request.auth.uid == uid || shareOwner(id) == request.auth.uid);
+        allow list: if request.auth != null && shareOwner(id) == request.auth.uid;
+        allow create: if request.auth != null && request.auth.uid == uid && shareOwner(id) != uid && asks();
+        allow update: if request.auth != null && (
+          (request.auth.uid == uid && (asks() || (changes(['at']) && request.resource.data.at == request.time)))
+          || (shareOwner(id) == request.auth.uid && changes(['status']) && request.resource.data.status == 'confirmed'));
+        allow delete: if request.auth != null && (request.auth.uid == uid || shareOwner(id) == request.auth.uid);
       }
     }
   }

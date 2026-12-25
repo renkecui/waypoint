@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { newShareId, readShared, shareChanges, sharedCopy } from "../src/share";
+import { invitation, newShareId, readShared, shareChanges, sharedCopy } from "../src/share";
 import { appData, isShareId } from "../src/validate";
 
 const id = newShareId();
@@ -18,6 +18,15 @@ test("the shared copy leaves out points, member numbers, profile notes and every
   const v = readShared(json);
   expect(v.trips.map((t) => t.title)).toEqual(["Trip"]);
   expect(v.travelers.map((t) => t.name)).toEqual(["Ada"]);
+});
+test("the invitation only has the title, dates and who's going", () => {
+  const d = make(id), t = d.trips[0]!;
+  Object.assign(t, { notes: "SECRET-notes", startDate: "2027-04-09", endDate: "2027-04-24", cities: [{ id: "c", name: "SECRET-city", nights: 1, plan: "" }] });
+  const json = invitation(d, t);
+  expect(json).not.toMatch(/SECRET|IAH|987654/);
+  const v = readShared(json);
+  expect([v.trips[0]!.title, v.trips[0]!.startDate, v.trips[0]!.endDate]).toEqual(["Trip", "2027-04-09", "2027-04-24"]);
+  expect(v.travelers.map((p) => p.name)).toEqual(["Ada"]);
 });
 test("copies follow the trip, and only when it changed", () => {
   expect(isShareId(id)).toBe(true);
