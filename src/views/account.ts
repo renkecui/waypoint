@@ -40,12 +40,6 @@ export function accountPage(email: string, status: string, counts: { travelers: 
       <div class="form-foot"><label class="btn ghost file">Import backup<input type="file" accept="application/json,.json" data-action="import" hidden></label><button class="btn ghost" data-action="export">Download backup</button></div>
     </div>
     <div class="card">
-      <details><summary>Privacy</summary><ul class="dots">
-        <li>Trips are stored in a Google Firebase database. Other accounts can't read them unless you share a trip's link, but whoever runs this site can.</li>
-        <li>Google or Firebase checks your login. Waypoint doesn't keep your password, and with Google login it only gets your name, email and photo.</li>
-        <li>This browser keeps a copy until you log out. No analytics, ads or third-party scripts.</li>
-        <li>Never enter airline, hotel or bank passwords here.</li>
-      </ul></details>
       <div class="form-foot"><button class="btn ghost" data-action="load-sample">Load sample trip</button><button class="btn danger" data-action="delete-account">Delete account</button></div>
     </div>
   </section>`;
