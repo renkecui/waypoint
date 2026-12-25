@@ -411,17 +411,12 @@ document.addEventListener("click", async (e) => {
     }
     case "share-copy": {
       if (!t?.shareId) return;
-      const url = shareLink(t.title, t.shareId);
       try {
-        if ("share" in navigator) await navigator.share({ title: t.title, url });
-        else {
-          await (navigator as Navigator).clipboard.writeText(url);
-          flash("Link copied.");
-        }
-      } catch (err) {
-        if ((err as Error).name === "AbortError") return; // closed the share sheet
+        await navigator.clipboard.writeText(shareLink(t.title, t.shareId));
+        flash("Link copied to clipboard");
+      } catch {
         $<HTMLInputElement>("#share-link").select();
-        flash("Copy the selected link.");
+        flash("Couldn't copy it. The link is selected, so copy it yourself.");
       }
       return;
     }
@@ -541,7 +536,7 @@ document.addEventListener("input", (e) => {
 
 document.addEventListener("keydown", (e) => {
   const el = e.target as HTMLElement;
-  if ((e.key === "Enter" || e.key === " ") && ((el.dataset?.flight && !el.dataset.action) || el.matches?.("g[data-action]"))) {
+  if ((e.key === "Enter" || e.key === " ") && ((el.dataset?.flight && !el.dataset.action) || el.matches?.("g[data-action], #share-link"))) {
     e.preventDefault();
     el.dispatchEvent(new MouseEvent("click", { bubbles: true })); // SVG elements have no click()
   }
@@ -601,6 +596,11 @@ function loginError(err: unknown): string {
 function flash(msg: string) {
   const n = Object.assign(document.createElement("div"), { className: "toast", textContent: msg, role: "status" });
   document.body.append(n);
+  // Above an open pop-up, which would otherwise cover it.
+  if ("popover" in n) {
+    n.popover = "manual";
+    n.showPopover();
+  }
   setTimeout(() => n.remove(), 2600);
 }
 

@@ -507,3 +507,5 @@ dialog#dlg:has(.share-b) { width: min(380px, calc(100vw - 24px)); }
 .count[hidden], .logged-out .bell { display: none; }
 .topnav { margin-left: auto; }
 @media (max-width: 440px) { body:not(.logged-out) .logo span { display: none; } .bell { margin-left: 6px; } }
+#share-link { cursor: pointer; text-overflow: ellipsis; }
+.toast[popover] { inset: auto auto 24px 50%; margin: 0; border: 0; }

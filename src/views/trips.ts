@@ -450,8 +450,8 @@ export function shareDialog(t: Trip, saved: boolean): string {
   return `<div class="fd-h"><h3>Share trip</h3><button class="x" data-action="close" aria-label="Close">✕</button></div>
     <div class="fd-b form share-b">${
       link
-        ? `${saved ? "" : `<p class="err">Not saved yet. The link works once you're back online.</p>`}<input id="share-link" readonly aria-label="Link" value="${esc(link)}">
-      <button class="btn" data-action="share-copy">${"share" in navigator ? "Send link" : "Copy link"}</button>
+        ? `${saved ? "" : `<p class="err">Not saved yet. The link works once you're back online.</p>`}<input id="share-link" readonly data-action="share-copy" title="Copy link" aria-label="Link, press to copy" value="${esc(link)}">
+      <button class="btn" data-action="share-copy">Copy link</button>
       <button class="btn danger" data-action="share-off">Stop sharing</button>
       <div class="people-in"><h4>People</h4><div id="members" aria-live="polite"><p class="muted">Loading…</p></div></div>`
         : `<button class="btn" data-action="share-on">Create link</button>`
