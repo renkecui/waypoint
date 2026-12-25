@@ -7,9 +7,11 @@ with accounts and storage on Firebase's free plan.
   hotel and credit card programs.
 - **Trips:** destination cities in order with nights, exact dates or just a length, and
   where each traveler departs from and returns to.
-- **Flights:** add the options you find per traveler and direction, compare them against a
+- **Transport:** flights and trains in one place. Add the options you find per traveler and direction, compare them against a
   target price, hard cap and connection limit, and lock in a pick.
   Add other flights too, such as between cities, and tick each one off once it's booked.
+- **Hotels:** add stays per city with dates, price or points, tick them off when booked, and
+  see which nights still need one.
 - **Checklist and notes** per trip.
 
 ## Privacy and security

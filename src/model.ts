@@ -36,16 +36,31 @@ export interface TripTraveler {
   returnTo: string; // IATA
 }
 
+/** A flight or, when `mode` says so, a train. */
 export interface FlightOption {
   id: string;
+  mode?: "train";
   groupKey: string; // "out:<travelerId>", "ret:<travelerId>" or "other"
   label: string;
-  from: string;
+  from: string; // IATA, or a station or city for trains
   to: string;
   depart: string; // free text local time, e.g. "Fri 4/9 12:55 AM"
   arrive: string;
   stops: number;
   priceUsd: number;
+  points?: number;
+  bookOn: string;
+  notes: string;
+  booked?: boolean;
+}
+
+export interface HotelStay {
+  id: string;
+  cityId: string; // TripCity id
+  name: string;
+  checkIn: string; // YYYY-MM-DD
+  checkOut: string;
+  priceUsd: number; // for the whole stay
   points?: number;
   bookOn: string;
   notes: string;
@@ -66,6 +81,7 @@ export interface Trip {
   travelers: TripTraveler[];
   budget: { targetPerTicketUsd: number; capPerTicketUsd: number; maxConnections: number };
   flights: FlightOption[];
+  hotels: HotelStay[];
   locks: Record<string, string | null>;
   todos: { id: string; text: string; done: boolean }[];
   notes: string;

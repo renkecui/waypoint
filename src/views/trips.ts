@@ -1,18 +1,21 @@
 import { AIRPORTS, CITIES, findCity } from "../data/places";
 import { programById } from "../data/programs";
-import { byDeparture, departure, legTime, OTHER, picked } from "../flights";
+import { breaksRule, byDeparture, departure, isTrain, kindOf, legTime, OTHER, picked } from "../flights";
+import { cityStays } from "../hotels";
 import type { AppData, FlightOption, Member, SharedTrip, Traveler, Trip, TripCity } from "../model";
 import { addDays, cityColor, coverArt, days, esc, fmtDate, fmtK, fmtNum, fmtRange, seedOf, uid, weekdays, today } from "../ui";
 import { landmarkArt, landmarkFor } from "../landmarks";
 import { routeMap } from "../map";
 import { isNew, isOn, memberName, shareLink, sharePath, travelerId } from "../share";
 import { trip as cleanTrip } from "../validate";
+import { hotelsTab } from "./hotels";
 import { avatar } from "./travelers";
 
 export const TRIP_TABS = [
   ["overview", "Overview"],
   ["travelers", "Travelers"],
-  ["flights", "Flights"],
+  ["flights", "Transport"],
+  ["hotels", "Hotels"],
   ["checklist", "Checklist"],
   ["notes", "Notes"],
 ] as const;
@@ -167,6 +170,7 @@ export function readTripForm(form: HTMLFormElement, existing?: Trip): Trip {
     travelers,
     budget: { targetPerTicketUsd: s("target"), capPerTicketUsd: s("cap"), maxConnections: s("maxConnections") },
     flights: existing?.flights ?? [],
+    hotels: existing?.hotels ?? [],
     locks: existing?.locks ?? {},
     todos: existing?.todos ?? [],
     notes: existing?.notes ?? "",
@@ -177,7 +181,7 @@ export function readTripForm(form: HTMLFormElement, existing?: Trip): Trip {
 /* ---------- detail ---------- */
 
 const icon = (d: string) => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
-const ICON = {
+export const ICON = {
   share: icon(`<path d="M12 15V3M7.5 7.5 12 3l4.5 4.5M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/>`),
   edit: icon(`<path d="M4 20l1-4.5L16.5 4a2 2 0 0 1 3 0l.5.5a2 2 0 0 1 0 3L8.5 19 4 20zM14.5 6l3.5 3.5"/>`),
 };
@@ -208,18 +212,8 @@ export function tripPage(d: AppData, t: Trip, tab: TripTab, viewing?: string, as
     ${TRIP_TABS.map(([k, label]) => `<a href="${base}/${k}" class="${k === tab ? "on" : ""}" ${k === tab ? 'aria-current="page"' : ""}>${label}</a>`).join("")}
   </div></nav>
   <section class="wrap tab-body">${
-    tab === "overview" ? overview(t, ro) : tab === "travelers" ? travelersTab(d, t, ro) : tab === "flights" ? flightsTab(d, t, ro) : tab === "checklist" ? checklist(t, ro) : notesTab(t, ro)
+    tab === "overview" ? overview(t, ro) : tab === "travelers" ? travelersTab(d, t, ro) : tab === "flights" ? flightsTab(d, t, ro) : tab === "hotels" ? hotelsTab(t, ro) : tab === "checklist" ? checklist(t, ro) : notesTab(t, ro)
   }</section>`;
-}
-
-/** Arrival and departure dates per city, starting when the first city is reached. */
-export function cityStays(t: Trip): { c: TripCity; a: string; b: string }[] {
-  let cursor = t.startDate ? addDays(t.startDate, t.arriveOffsetDays) : "";
-  return t.cities.map((c) => {
-    const a = cursor, b = cursor ? addDays(cursor, c.nights) : "";
-    cursor = b;
-    return { c, a, b };
-  });
 }
 
 function overview(t: Trip, ro: boolean): string {
@@ -278,42 +272,48 @@ export const groupsFor = (d: AppData, t: Trip) => {
       { key: `ret:${x.travelerId}`, title: `${name} · ${last} → ${x.returnTo || "?"}`, from: "", to: x.returnTo },
     ];
   });
-  return [...legs, { key: OTHER, title: "Other flights", from: "", to: "" }];
+  return [...legs, { key: OTHER, title: "Other flights and trains", from: "", to: "" }];
+};
+
+const stopsText = (o: FlightOption) => {
+  if (isTrain(o)) return o.stops ? `${o.stops} change${o.stops > 1 ? "s" : ""}` : "Direct";
+  return o.stops ? `${o.stops} stop${o.stops > 1 ? "s" : ""}` : "Nonstop";
 };
 
 function ticket(t: Trip, o: FlightOption, title: string, ro: boolean): string {
   const diff = o.priceUsd - t.budget.targetPerTicketUsd;
-  return `<article class="tk" data-flight="${esc(o.id)}" tabindex="0" role="button" aria-label="Flight details: ${esc(o.label)}">
+  return `<article class="tk" data-flight="${esc(o.id)}" tabindex="0" role="button" aria-label="Details: ${esc(o.label)}">
     <div class="tk-main"><p class="kicker">${esc(title)} <span class="lk-b${o.booked ? " ok" : ""}">${o.booked ? "Booked" : "Locked"}</span></p>
-      <div class="tk-route"><b>${esc(o.from || "?")}</b><i></i><b>${esc(o.to || "?")}</b></div>
+      <div class="tk-route${isTrain(o) ? " rail" : ""}"><b>${esc(o.from || "?")}</b><i></i><b>${esc(o.to || "?")}</b></div>
       <div class="row"><span>Departs</span><strong>${esc(o.depart || "—")}</strong></div>
       <div class="row"><span>Arrives</span><strong>${esc(o.arrive || "—")}</strong></div>
-      <p class="tk-air">${esc(o.label)} · ${o.stops === 0 ? "Nonstop" : `${o.stops} stop${o.stops > 1 ? "s" : ""}`}</p>
+      <p class="tk-air">${esc(o.label)} · ${stopsText(o)}</p>
       ${o.points ? `<div class="row"><span>Points</span><strong>${fmtK(o.points)}</strong></div>` : ""}
       ${o.bookOn ? `<div class="row"><span>Book on</span><strong>${esc(o.bookOn)}</strong></div>` : ""}
       <span class="more">Details →</span>${ro ? "" : `<button class="more" data-action="edit-flight" data-id="${esc(o.id)}">Edit</button>`}</div>
-    <div class="tk-stub"><small>one-way</small><b>$${fmtNum(o.priceUsd)}</b><span class="vs ${diff <= 0 ? "ok" : "over"}">${diff >= 0 ? "+" : "−"}$${Math.abs(diff)} vs $${t.budget.targetPerTicketUsd}</span></div>
+    <div class="tk-stub"><small>one-way</small><b>$${fmtNum(o.priceUsd)}</b>${isTrain(o) ? "<span></span>" : `<span class="vs ${diff <= 0 ? "ok" : "over"}">${diff >= 0 ? "+" : "−"}$${Math.abs(diff)} vs $${t.budget.targetPerTicketUsd}</span>`}</div>
   </article>`;
 }
 
 const PLANE = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c1 0 1.6 1.2 1.6 2.8V9l7.4 4.6v2.2l-7.4-2.2v4.2l2.4 1.9v1.7l-4-1.1-4 1.1v-1.7l2.4-1.9v-4.2L3 15.8v-2.2L10.4 9V4.8C10.4 3.2 11 2 12 2z"/></svg>`;
-/** A checkbox drawn as an airplane that turns green. */
-const planeBox = (attrs: string) => `<span class="plane"><input type="checkbox" ${attrs}>${PLANE}</span>`;
+const TRAIN = `<svg class="train" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3zM5 11h14M8.5 14h.01M15.5 14h.01M9 17l-2.5 4M15 17l2.5 4"/></svg>`;
+/** A checkbox drawn as an airplane or a train that turns green. */
+const planeBox = (attrs: string, train = false) => `<span class="plane"><input type="checkbox" ${attrs}>${train ? TRAIN : PLANE}</span>`;
 const bookedBox = (o: FlightOption | undefined, ro: boolean, where: string) =>
-  planeBox(o ? `data-action="booked" data-id="${esc(o.id)}" data-where="${where}" ${o.booked ? "checked" : ""} ${ro ? "disabled" : ""}` : "disabled");
+  planeBox(o ? `data-action="booked" data-id="${esc(o.id)}" data-where="${where}" ${o.booked ? "checked" : ""} ${ro ? "disabled" : ""}` : "disabled", isTrain(o));
 
 function flightChecklist(t: Trip, groups: ReturnType<typeof groupsFor>, ro: boolean): string {
   const rows = groups.flatMap((g): { title: string; o?: FlightOption; at: number }[] =>
     g.key === OTHER ? t.flights.filter((f) => f.groupKey === OTHER).map((o) => ({ title: o.from && o.to ? `${o.from} → ${o.to}` : g.title, o, at: departure(t, o) })) : [{ title: g.title, o: picked(t, g.key), at: legTime(t, g.key) }]).sort((a, b) => a.at - b.at);
   const n = rows.filter((r) => r.o?.booked).length;
-  return `<div class="card fcheck"><div class="row-h"><h3>Flight checklist</h3><span class="chip${n === rows.length ? " ok" : ""}">${n} / ${rows.length} booked</span></div>
-    <ul>${rows.map(({ title, o }) => `<li><label${o ? "" : ' class="off"'}>${bookedBox(o, ro, "list")}<span><b>${esc(title)}</b><small>${o ? esc([o.label, o.depart].filter(Boolean).join(" · ")) : "No flight locked in yet"}</small></span></label></li>`).join("")}</ul></div>`;
+  return `<div class="card fcheck"><div class="row-h"><h3>Flights and trains checklist</h3><span class="chip${n === rows.length ? " ok" : ""}">${n} / ${rows.length} booked</span></div>
+    <ul>${rows.map(({ title, o }) => `<li><label${o ? "" : ' class="off"'}>${bookedBox(o, ro, "list")}<span><b>${esc(title)}</b><small>${o ? esc([o.label, o.depart].filter(Boolean).join(" · ")) : "Nothing locked in yet"}</small></span></label></li>`).join("")}</ul></div>`;
 }
 
 export function flightsTab(d: AppData, t: Trip, ro = false): string {
   const groups = groupsFor(d, t).filter((g) => g.key !== OTHER || t.flights.some((f) => f.groupKey === OTHER)).sort((a, b) => legTime(t, a.key) - legTime(t, b.key));
-  const add = ro ? "" : `<button class="btn" data-action="add-flight">+ Add flight</button>`;
-  if (!groups.length) return `<div class="empty card"><h2>No flights yet</h2>${add}</div>`;
+  const add = ro ? "" : `<button class="btn" data-action="add-flight">+ Add flight or train</button>`;
+  if (!groups.length) return `<div class="empty card"><h2>No flights or trains yet</h2>${add}</div>`;
   const max = Math.max(t.budget.capPerTicketUsd, ...t.flights.map((f) => f.priceUsd)) * 1.05 || 1;
   const showAll = (k: string) => sessionStorage.getItem(`waypoint:showall:${t.id}:${k}`) === "1";
   const locked = groups
@@ -334,42 +334,62 @@ export function flightsTab(d: AppData, t: Trip, ro = false): string {
           .filter((o) => all || o.id === lk)
           .map((o) => {
             const on = o.id === lk;
-            const bad = o.stops > t.budget.maxConnections || o.priceUsd > t.budget.capPerTicketUsd;
+            const bad = breaksRule(t, o);
             const lock = o.booked ? `<span class="bk">Booked</span>` : ro || g.key === OTHER ? "<span></span>" : `<button class="lk${on ? " on" : ""}" data-action="lock" data-id="${esc(o.id)}" aria-pressed="${on}">${on ? "Unlock" : "Lock"}</button>`;
-            return `<div class="br${on ? " on" : ""}${bad ? " bad" : ""}" data-flight="${esc(o.id)}" tabindex="0" role="button" aria-label="Flight details: ${esc(o.label)}">
-            <div class="n">${esc(o.label)}<small>${esc(o.depart)}${o.arrive ? ` → ${esc(o.arrive)}` : ""}${bad ? " · breaks a rule" : ""}</small></div>
+            return `<div class="br${on ? " on" : ""}${bad ? " bad" : ""}" data-flight="${esc(o.id)}" tabindex="0" role="button" aria-label="Details: ${esc(o.label)}">
+            <div class="n">${isTrain(o) ? `<span class="kind">Train</span> ` : ""}${esc(o.label)}<small>${isTrain(o) && o.from && o.to ? `${esc(o.from)} → ${esc(o.to)}<br>` : ""}${esc(o.depart)}${o.arrive ? ` → ${esc(o.arrive)}` : ""}${bad ? " · breaks a rule" : ""}</small></div>
             <div class="t"><div class="f" style="width:${((o.priceUsd / max) * 100).toFixed(1)}%"></div><i class="tgt" style="left:${((t.budget.targetPerTicketUsd / max) * 100).toFixed(1)}%"></i><i class="cap" style="left:${((t.budget.capPerTicketUsd / max) * 100).toFixed(1)}%"></i></div>
             <div class="p">$${fmtNum(o.priceUsd)}</div>
             ${lock}${ro ? "" : `<button class="ed" data-action="edit-flight" data-id="${esc(o.id)}" aria-label="Edit ${esc(o.label)}">${ICON.edit}Edit</button>`}</div>`;
           })
           .join("");
-        return `<div class="card grp"><div class="row-h"><h3>${esc(g.title)}</h3>${ro ? "" : `<button class="link" data-action="add-flight" data-group="${esc(g.key)}">+ Add ${g.key === OTHER ? "flight" : "option"}</button>`}</div>
+        return `<div class="card grp"><div class="row-h"><h3>${esc(g.title)}</h3>${ro ? "" : `<button class="link" data-action="add-flight" data-group="${esc(g.key)}">+ Add ${g.key === OTHER ? "flight or train" : "option"}</button>`}</div>
           ${opts.length ? `<div class="bars">${rows}</div>` : `<p class="muted small">No options yet.</p>`}
           ${lk && opts.length > 1 ? `<button class="link" data-action="show-all" data-group="${esc(g.key)}">${all ? "Hide other options" : `Show all options (${opts.length - 1})`}</button>` : ""}</div>`;
       })
       .join("")}</div>`;
 }
 
+const placeAttrs = (train: boolean) => (train ? `maxlength="40" placeholder="City or station"` : `list="airports" maxlength="3" pattern="[A-Za-z]{3}" placeholder="IAH"`);
+
+/** Switches the open form between a flight, which has airports, and a train, which has stations. */
+export function setKind(form: HTMLFormElement, train: boolean) {
+  for (const name of ["from", "to"]) {
+    const el = form.elements.namedItem(name) as HTMLInputElement;
+    const box = document.createElement("div");
+    box.innerHTML = `<input name="${name}" ${placeAttrs(train)}>`;
+    el.replaceWith(box.firstElementChild!);
+  }
+  const group = form.elements.namedItem("group") as HTMLSelectElement;
+  if (train && !form.dataset.id) group.value = OTHER; // trains are mostly between cities
+  if (!train) for (const name of ["from", "to"] as const) (form.elements.namedItem(name) as HTMLInputElement).value = group.selectedOptions[0]?.dataset[name] ?? "";
+  form.querySelector(".plane svg")!.outerHTML = train ? TRAIN : PLANE;
+}
+
 export function flightForm(d: AppData, t: Trip, groupKey?: string, f?: FlightOption): string {
   const groups = groupsFor(d, t);
   const g = groups.find((x) => x.key === groupKey) ?? groups.find((x) => x.key !== OTHER && !picked(t, x.key)) ?? groups[groups.length - 1]!;
   return `<form id="flight-form" class="form dlg-form" data-trip="${esc(t.id)}" data-id="${esc(f?.id ?? "")}" autocomplete="off">
-    <div class="fd-h"><h3>${f ? "Edit flight" : "Add flight"}</h3><button type="button" class="x" data-action="close" aria-label="Close">✕</button></div>
+    <div class="fd-h"><h3>${f ? `Edit ${kindOf(f)}` : "Add flight or train"}</h3><button type="button" class="x" data-action="close" aria-label="Close">✕</button></div>
     <div class="fd-b">
+      <fieldset class="seg-ctl"><legend>Type</legend>
+        <label><input type="radio" name="kind" value="flight" data-action="pick-kind" ${isTrain(f) ? "" : "checked"}> Flight</label>
+        <label><input type="radio" name="kind" value="train" data-action="pick-kind" ${isTrain(f) ? "checked" : ""}> Train</label>
+      </fieldset>
       <label><span>Who and which way</span><select name="group" data-action="pick-leg">${groups.map((x) => `<option value="${esc(x.key)}" data-from="${esc(x.from)}" data-to="${esc(x.to)}" ${x === g ? "selected" : ""}>${esc(x.title)}</option>`).join("")}</select></label>
-      <label><span>Airline / description</span><input name="label" required maxlength="100" value="${esc(f?.label ?? "")}" placeholder="Korean Air nonstop"></label>
+      <label><span>Airline or train</span><input name="label" required maxlength="100" value="${esc(f?.label ?? "")}" placeholder="Korean Air nonstop"></label>
       <div class="grid2">
-        <label><span>From</span><input name="from" list="airports" maxlength="3" pattern="[A-Za-z]{3}" value="${esc(f?.from ?? g.from)}"></label>
-        <label><span>To</span><input name="to" list="airports" maxlength="3" pattern="[A-Za-z]{3}" value="${esc(f?.to ?? g.to)}"></label>
+        <label><span>From</span><input name="from" ${placeAttrs(isTrain(f))} value="${esc(f?.from ?? g.from)}"></label>
+        <label><span>To</span><input name="to" ${placeAttrs(isTrain(f))} value="${esc(f?.to ?? g.to)}"></label>
         <label><span>Departs (local)</span><input name="depart" maxlength="40" value="${esc(f?.depart ?? "")}" placeholder="Fri 4/9 12:55 AM"></label>
         <label><span>Arrives (local)</span><input name="arrive" maxlength="40" value="${esc(f?.arrive ?? "")}" placeholder="Sat 4/10 5:15 AM"></label>
         <label><span>Stops</span><input name="stops" type="number" min="0" max="5" value="${f?.stops ?? 0}"></label>
         <label><span>Price ($)</span><input name="priceUsd" type="number" min="0" required value="${f?.priceUsd ?? ""}"></label>
         <label><span>Points (optional)</span><input name="points" type="number" min="0" value="${f?.points ?? ""}"></label>
-        <label><span>Book on</span><input name="bookOn" maxlength="100" value="${esc(f?.bookOn ?? "")}" placeholder="Airline or card portal"></label>
+        <label><span>Book on</span><input name="bookOn" maxlength="100" value="${esc(f?.bookOn ?? "")}" placeholder="Airline, rail or card site"></label>
       </div>
       <label><span>Notes</span><textarea name="notes" rows="2" maxlength="1000">${esc(f?.notes ?? "")}</textarea></label>
-      <label class="plane-l">${planeBox(`name="booked" ${f?.booked ? "checked" : ""}`)}<span>Booked</span></label>
+      <label class="plane-l">${planeBox(`name="booked" ${f?.booked ? "checked" : ""}`, isTrain(f))}<span>Booked</span></label>
       <div class="form-foot">${f ? `<button type="button" class="btn danger" data-action="delete-flight" data-id="${esc(f.id)}">Delete</button>` : "<span></span>"}<button class="btn" type="submit">Save</button></div>
     </div>
     <datalist id="airports">${AIRPORTS.map(([c, n]) => `<option value="${c}">${esc(n)}</option>`).join("")}</datalist>
@@ -383,21 +403,22 @@ export function flightDetail(d: AppData, t: Trip, id: string, ro = false): strin
   const locked = t.locks[o.groupKey] === id;
   return `<div class="fd-h"><p class="kicker">${esc(g?.title ?? "")}</p><h3>${esc(o.label)}</h3><button class="x" data-action="close" aria-label="Close">✕</button></div>
     <div class="fd-b">
-      <div class="seg"><b>${esc(o.from || "?")}</b><span class="muted">Departs</span><span class="tm">${esc(o.depart || "—")}</span></div>
-      ${o.stops ? `<div class="lay">${o.stops} connection${o.stops > 1 ? "s" : ""}</div>` : ""}
-      <div class="seg"><b>${esc(o.to || "?")}</b><span class="muted">Arrives</span><span class="tm">${esc(o.arrive || "—")}</span></div>
-      <dl class="kv"><dt>Stops</dt><dd>${o.stops === 0 ? "Nonstop" : o.stops}</dd><dt>Price</dt><dd>$${fmtNum(o.priceUsd)}</dd>${o.points ? `<dt>Points</dt><dd>${fmtNum(o.points)}</dd>` : ""}${o.bookOn ? `<dt>Book on</dt><dd>${esc(o.bookOn)}</dd>` : ""}</dl>
+      <div class="seg${isTrain(o) ? " rail" : ""}"><b>${esc(o.from || "?")}</b><span class="muted">Departs</span><span class="tm">${esc(o.depart || "—")}</span></div>
+      ${o.stops ? `<div class="lay">${isTrain(o) ? stopsText(o) : `${o.stops} connection${o.stops > 1 ? "s" : ""}`}</div>` : ""}
+      <div class="seg${isTrain(o) ? " rail" : ""}"><b>${esc(o.to || "?")}</b><span class="muted">Arrives</span><span class="tm">${esc(o.arrive || "—")}</span></div>
+      <dl class="kv"><dt>${isTrain(o) ? "Changes" : "Stops"}</dt><dd>${o.stops || stopsText(o)}</dd><dt>Price</dt><dd>$${fmtNum(o.priceUsd)}</dd>${o.points ? `<dt>Points</dt><dd>${fmtNum(o.points)}</dd>` : ""}${o.bookOn ? `<dt>Book on</dt><dd>${esc(o.bookOn)}</dd>` : ""}</dl>
       ${o.notes ? `<p class="pre small">${esc(o.notes)}</p>` : ""}
       <label class="plane-l">${bookedBox(o, ro, "detail")}<span>Booked</span></label>
-      ${ro ? "" : `<div class="form-foot"><button class="btn ghost" data-action="edit-flight" data-id="${esc(id)}">Edit</button>${o.booked || o.groupKey === OTHER ? "" : `<button class="btn ${locked ? "ghost" : ""}" data-action="lock" data-id="${esc(id)}">${locked ? "Unlock" : "Lock in this flight"}</button>`}</div>`}
+      ${ro ? "" : `<div class="form-foot"><button class="btn ghost" data-action="edit-flight" data-id="${esc(id)}">Edit</button>${o.booked || o.groupKey === OTHER ? "" : `<button class="btn ${locked ? "ghost" : ""}" data-action="lock" data-id="${esc(id)}">${locked ? "Unlock" : `Lock in this ${kindOf(o)}`}</button>`}</div>`}
     </div>`;
 }
 
 export function readFlightForm(form: HTMLFormElement): Omit<FlightOption, "id"> {
   const fd = new FormData(form);
   const s = (k: string) => String(fd.get(k) ?? "").trim();
+  const train = s("kind") === "train", place = (k: string) => (train ? s(k) : s(k).toUpperCase());
   return {
-    label: s("label"), from: s("from").toUpperCase(), to: s("to").toUpperCase(), depart: s("depart"), arrive: s("arrive"),
+    mode: train ? "train" : undefined, label: s("label"), from: place("from"), to: place("to"), depart: s("depart"), arrive: s("arrive"),
     stops: Number(s("stops") || 0), priceUsd: Number(s("priceUsd") || 0), points: s("points") ? Number(s("points")) : undefined,
     bookOn: s("bookOn"), notes: s("notes"), groupKey: s("group"), booked: fd.has("booked") || undefined,
   };

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { trip } from "../src/validate";
-import { cityStays, tripDays } from "../src/views/trips";
+import { cityStays } from "../src/hotels";
+import { tripDays } from "../src/views/trips";
 
 const base = { title: "T", startDate: "2027-04-09", endDate: "2027-04-24", cities: [{ name: "Seoul", nights: 4 }, { name: "Shanghai", nights: 10 }] };
 const dates = (t: object) => cityStays(trip({ ...t })).map((s) => [s.a, s.b]);

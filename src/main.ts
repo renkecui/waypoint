@@ -1,17 +1,19 @@
 import "./styles.css";
 import { CloudError, sendReset } from "./cloud";
 import { configured } from "./config";
-import { removeFlight, replaces, saveFlight, setBooked, toggleLock } from "./flights";
+import { kindOf, removeFlight, replaces, saveFlight, setBooked, toggleLock } from "./flights";
+import { saveHotel } from "./hotels";
 import { finishGoogle, startGoogle } from "./google";
 import { sampleData } from "./data/sample";
 import { admit, memberName, newPerson, newShareId, shareCode, shareLink, sharePath } from "./share";
 import { store } from "./store";
 import { download, $, uid } from "./ui";
 import { accountPage, loginPage, STATUS, type LoginMode } from "./views/account";
+import { hotelForm, readHotelForm } from "./views/hotels";
 import { accountRowHtml, readTravelerForm, travelerForm, travelerProfile, travelersList } from "./views/travelers";
 import type { AppData, FlightOption, Member, Trip } from "./model";
 import { isShareId } from "./validate";
-import { cityRowHtml, flightDetail, flightForm, invitePage, memberList, readFlightForm, readTripForm, requestDialog, requestList, shareDialog, travelerRowHtml, TRIP_TABS, tripForm, tripPage, tripsList, type Standing, type TripTab } from "./views/trips";
+import { cityRowHtml, flightDetail, flightForm, invitePage, memberList, readFlightForm, readTripForm, requestDialog, requestList, setKind, shareDialog, travelerRowHtml, TRIP_TABS, tripForm, tripPage, tripsList, type Standing, type TripTab } from "./views/trips";
 
 const app = $("#app");
 const dlg = $<HTMLDialogElement>("#dlg");
@@ -297,6 +299,20 @@ document.addEventListener("submit", async (e) => {
       dlg.close();
       return rerender();
     }
+    case "hotel-form": {
+      const t = tripOf(form.dataset.trip);
+      if (!t) return;
+      const h = { ...readHotelForm(form), id: form.dataset.id || uid() };
+      const out = $<HTMLInputElement>('[name="checkOut"]', form);
+      if (h.checkIn && h.checkOut && h.checkOut <= h.checkIn) {
+        out.setCustomValidity("Check out must be after check in.");
+        out.reportValidity();
+        return;
+      }
+      await store.update((data) => saveHotel(data.trips.find((x) => x.id === t.id)!, h));
+      dlg.close();
+      return rerender();
+    }
     case "todo-form": {
       const text = String(new FormData(form).get("text") ?? "").trim();
       if (!text) return;
@@ -318,7 +334,7 @@ document.addEventListener("submit", async (e) => {
 /** Asks first when picking `f` would untick a flight already booked for the same leg. */
 function maySwitch(t: Trip, f: Pick<FlightOption, "id" | "groupKey">): boolean {
   const old = replaces(t, f);
-  return !old || confirm(`${old.label} is marked as booked. Switch to this flight instead?`);
+  return !old || confirm(`${old.label} is marked as booked. Switch to this one instead?`);
 }
 
 /* ---------- clicks ---------- */
@@ -380,8 +396,23 @@ document.addEventListener("click", async (e) => {
     }
     case "delete-flight": {
       const fid = el.dataset.id!;
-      if (!t || !confirm("Delete this flight?")) return;
+      if (!t || !confirm(`Delete this ${kindOf(t.flights.find((x) => x.id === fid))}?`)) return;
       await store.update((data) => removeFlight(data.trips.find((x) => x.id === t.id)!, fid));
+      dlg.close();
+      return rerender();
+    }
+    case "add-hotel":
+      return t && openDialog(hotelForm(t, el.dataset.city));
+    case "edit-hotel": {
+      const h = t?.hotels.find((x) => x.id === el.dataset.id);
+      return t && h && openDialog(hotelForm(t, h.cityId, h));
+    }
+    case "delete-hotel": {
+      if (!t || !confirm("Delete this hotel?")) return;
+      await store.update((data) => {
+        const trip = data.trips.find((x) => x.id === t.id)!;
+        trip.hotels = trip.hotels.filter((x) => x.id !== el.dataset.id);
+      });
       dlg.close();
       return rerender();
     }
@@ -548,9 +579,26 @@ document.addEventListener("change", async (e) => {
     if (el.dataset.where === "detail") openDialog(flightDetail(d(), tripOf(t.id)!, f.id));
     return [...document.querySelectorAll<HTMLElement>(`[data-action="booked"][data-where="${el.dataset.where}"]`)].find((x) => x.dataset.id === f.id)?.focus();
   }
+  if (el.dataset.action === "hotel-booked") {
+    await store.update((data) => {
+      const h = data.trips.find((x) => x.id === id)?.hotels.find((x) => x.id === el.dataset.id);
+      if (h) h.booked = el.checked || undefined;
+    });
+    rerender();
+    return [...document.querySelectorAll<HTMLElement>('[data-action="hotel-booked"]')].find((x) => x.dataset.id === el.dataset.id)?.focus();
+  }
+  if (el.dataset.action === "pick-stay") {
+    const form = el.closest("form")!, to = (el as unknown as HTMLSelectElement).selectedOptions[0]!.dataset;
+    if (form.dataset.id) return; // an existing stay keeps its dates
+    const out = $<HTMLInputElement>('[name="checkOut"]', form);
+    $<HTMLInputElement>('[name="checkIn"]', form).value = to.in ?? "";
+    out.value = to.out ?? "";
+    out.setCustomValidity("");
+  }
+  if (el.dataset.action === "pick-kind") return setKind(el.closest("form")!, el.value === "train");
   if (el.dataset.action === "pick-leg") {
     const form = el.closest("form")!, to = (el as unknown as HTMLSelectElement).selectedOptions[0]!.dataset;
-    if (form.dataset.id) return; // an existing flight keeps its airports
+    if (form.dataset.id || new FormData(form).get("kind") === "train") return; // an existing flight keeps its airports
     $<HTMLInputElement>('[name="from"]', form).value = to.from ?? "";
     $<HTMLInputElement>('[name="to"]', form).value = to.to ?? "";
     return;
@@ -577,6 +625,9 @@ document.addEventListener("change", async (e) => {
 });
 
 document.addEventListener("input", (e) => {
+  // Changing either date clears the "check out must be after check in" message.
+  const dates = (e.target as HTMLElement).closest<HTMLFormElement>("#hotel-form");
+  if (dates) $<HTMLInputElement>('[name="checkOut"]', dates).setCustomValidity("");
   if ((e.target as HTMLInputElement).name === "city_nights") updateNightsSum();
 });
 

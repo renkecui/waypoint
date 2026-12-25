@@ -1,8 +1,13 @@
 import type { FlightOption, Trip } from "./model";
 
-/** Flights between cities and the like. Unlike a traveler's way there or back, these aren't choices for one leg. */
+/** Flights and trains between cities and the like. Unlike a traveler's way there or back, these aren't choices for one leg. */
 export const OTHER = "other";
 const find = (t: Trip, id?: string | null) => t.flights.find((f) => f.id === id);
+
+export const isTrain = (f?: Pick<FlightOption, "mode">) => f?.mode === "train";
+export const kindOf = (f?: Pick<FlightOption, "mode">) => (isTrain(f) ? "train" : "flight");
+/** The price and connection limits are for flights only. */
+export const breaksRule = (t: Trip, f: FlightOption) => !isTrain(f) && (f.stops > t.budget.maxConnections || f.priceUsd > t.budget.capPerTicketUsd);
 
 /** The flight picked for a leg. */
 export const picked = (t: Trip, key: string) => (key === OTHER ? undefined : find(t, t.locks[key]));

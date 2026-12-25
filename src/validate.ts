@@ -1,4 +1,4 @@
-import type { AppData, FlightOption, LoyaltyAccount, Traveler, Trip, TripCity, TripTraveler } from "./model";
+import type { AppData, FlightOption, HotelStay, LoyaltyAccount, Traveler, Trip, TripCity, TripTraveler } from "./model";
 
 // Everything loaded from storage or an imported file goes through here, so a bad or
 // hostile file can't put unexpected types or huge strings into the app.
@@ -59,10 +59,11 @@ const tripTraveler = (t: Record<string, unknown>): TripTraveler => ({
 
 const flight = (f: Record<string, unknown>): FlightOption => ({
   id: id(f.id),
+  mode: f.mode === "train" ? "train" : undefined,
   groupKey: str(f.groupKey, 80),
   label: str(f.label, 100),
-  from: iata(f.from),
-  to: iata(f.to),
+  from: f.mode === "train" ? str(f.from, 40) : iata(f.from),
+  to: f.mode === "train" ? str(f.to, 40) : iata(f.to),
   depart: str(f.depart, 40),
   arrive: str(f.arrive, 40),
   stops: num(f.stops, 0, 5),
@@ -71,6 +72,19 @@ const flight = (f: Record<string, unknown>): FlightOption => ({
   bookOn: str(f.bookOn, 100),
   notes: str(f.notes, 1000),
   booked: f.booked === true || undefined,
+});
+
+const hotel = (h: Record<string, unknown>): HotelStay => ({
+  id: id(h.id),
+  cityId: id(h.cityId),
+  name: str(h.name, 100) || "Hotel",
+  checkIn: date(h.checkIn),
+  checkOut: date(h.checkOut),
+  priceUsd: num(h.priceUsd, 0, 1e6),
+  points: optNum(h.points, 0, 1e8),
+  bookOn: str(h.bookOn, 100),
+  notes: str(h.notes, 1000),
+  booked: h.booked === true || undefined,
 });
 
 export const trip = (t: Record<string, unknown>): Trip => {
@@ -94,6 +108,7 @@ export const trip = (t: Record<string, unknown>): Trip => {
       maxConnections: num(b.maxConnections ?? 1, 0, 5),
     },
     flights: arr(t.flights, flight, 300),
+    hotels: arr(t.hotels, hotel, 300),
     locks,
     todos: arr(t.todos, (x) => ({ id: id(x.id), text: str(x.text, 300), done: x.done === true }), 300),
     notes: str(t.notes, 5000),
