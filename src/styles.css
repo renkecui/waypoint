@@ -478,5 +478,6 @@ g.map-go:focus-visible .map-b { stroke: #1e3246; stroke-width: 3.5; }
 
 /* ---------- share pop-up ---------- */
 dialog#dlg:has(.share-b) { width: min(380px, calc(100vw - 24px)); }
-.share-b { display: grid; gap: 12px; }
-.share-b .btn { width: 100%; min-height: 48px; font-size: 16px; }
+.share-b { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+.share-b input, .share-b .err { flex: 1 0 100%; min-width: 0; }
+.share-b .btn { min-height: 40px; padding: 8px 18px; font-size: 14px; }
