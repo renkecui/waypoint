@@ -211,7 +211,7 @@ function overview(t: Trip, ro: boolean): string {
     <div class="card"><p class="kicker">Route</p>${routeMap(t)}</div>
     <div class="card">
       <p class="kicker">Nights</p>
-      <div class="tl">${t.cities.map((c, i) => `<button type="button" data-action="go-city" data-n="${i + 1}" style="--c:${cityColor(i)}"><b>${esc(c.name)}</b><small>${c.nights}n</small></button>`).join("")}</div>
+      <div class="tl">${t.cities.map((c, i) => `<button type="button" data-action="go-city" data-n="${i + 1}" style="--c:${cityColor(i)}"><b>${esc(c.name)}</b><small>${c.nights}n <i aria-hidden="true">›</i></small></button>`).join("")}</div>
       <p class="muted small" style="margin-top:14px">${t.cities.reduce((n, c) => n + c.nights, 0)} nights${t.startDate && t.endDate ? ` planned · ${days(t.startDate, t.endDate) - 1 - t.arriveOffsetDays} available from ${fmtDate(addDays(t.startDate, t.arriveOffsetDays))}` : ""}</p>
     </div>
   </div>

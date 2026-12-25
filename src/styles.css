@@ -107,7 +107,7 @@ code { font-size: .9em; background: var(--paper-2); padding: 1px 6px; border-rad
 .map { overflow: hidden; width: 100%; height: auto; display: block; margin: 10px auto 0; }
 .map-l { font: 800 14px var(--sans); }
 .map-s { font: 600 11.5px var(--sans); }
-.map-l, .map-s { fill: var(--ink); paint-order: stroke; stroke: #fff8ea; stroke-width: 4px; stroke-linejoin: round; }
+.map-l, .map-s { fill: var(--ink); }
 .tl { display: flex; gap: 4px; margin-top: 12px; border-radius: 14px; overflow: hidden; }
 .tl button { border: 0; font: inherit; text-align: left; cursor: pointer; background: var(--c); color: #fff; padding: 10px 10px 8px; min-width: 64px; }
 .tl b { display: block; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -458,7 +458,16 @@ body { overflow-wrap: break-word; -webkit-text-size-adjust: 100%; text-size-adju
 
 /* ---------- jump from the map to a city ---------- */
 .map-go { cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.map-go:hover text, .tl button:hover b { text-decoration: underline; }
+.map-b { filter: drop-shadow(0 2px 0 rgb(30 50 70 / .35)); transition: fill .15s; }
+.map-go:hover .map-b { fill: #fff; }
+.map-go:active .map-b { fill: #f3e6cf; }
+g.map-go:focus { outline: none; }
+g.map-go:focus-visible .map-b { stroke: #1e3246; stroke-width: 3.5; }
+.tl.tl { gap: 8px; border-radius: 0; overflow: visible; }
+.tl button { border-radius: 12px; padding: 11px 14px; box-shadow: 0 2px 0 rgb(30 50 70 / .3); transition: filter .15s; }
+.tl button:hover { filter: brightness(1.08); }
+.tl button:active { transform: translateY(2px); box-shadow: none; }
+.tl i { font-style: normal; font-size: 17px; line-height: 1; margin-left: 6px; }
 .city { scroll-margin-top: 140px; }
 .city:focus { outline: none; }
 .city.found { animation: found 1.8s ease-out; }

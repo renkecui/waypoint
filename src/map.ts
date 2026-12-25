@@ -94,7 +94,7 @@ export function routeMap(trip: Trip, phone = typeof innerWidth === "number" && i
   const leader = ([px, py]: Pt, x: number, y: number) => [0.2, 0.35, 0.5, 0.65, 0.8].map((t): Pt => [px + (x - px) * t, py + (y - py) * t]);
   const sized = cs.map((c) => {
     const name = c.name.length > 16 ? `${c.name.slice(0, 15)}…` : c.name;
-    return { name, w: Math.max(size, name.length * 7.6 + 22, ((c.local?.length ?? 0) + 5) * 9), h: size + 32 };
+    return { name, w: Math.max(size, name.length * 8.6 + 42, ((c.local?.length ?? 0) + 5) * 9 + 8), h: size + 42 };
   });
   const placed: { x: number; y: number; box: Box; line: Pt[] }[] = [];
   for (let pass = 0; pass < 4; pass++) cs.forEach((_, i) => {
@@ -116,10 +116,11 @@ export function routeMap(trip: Trip, phone = typeof innerWidth === "number" && i
   const taken: Box[] = [...pinBoxes, ...placed.map((o) => o.box)];
   const go = (c: { n: number }) => `data-action="go-city" data-n="${c.n}"`;
   const stickers = cs.map((c, i) => {
-    const [px, py] = pins[i]!, { x, y, box } = placed[i]!, top = box.y0, ty = top + size + 13;
+    const [px, py] = pins[i]!, { x, y, box } = placed[i]!, top = box.y0, ty = top + size + 17, bw = box.x1 - box.x0 - 4;
     return {
       lead: `<path d="M${f(px)} ${f(py)}L${f(x)} ${f(y)}" stroke="${c.color}" stroke-width="2" stroke-linecap="round"/>`,
       art: `<g class="map-go" ${go(c)} tabindex="0" role="button" aria-label="${esc(c.name)}: go to its card"><rect x="${f(box.x0)}" y="${f(top)}" width="${f(box.x1 - box.x0)}" height="${f(box.y1 - top)}" rx="10" fill="transparent"/><g transform="translate(${f(x - size / 2)} ${f(top)}) scale(${(size / 48).toFixed(3)})"><ellipse cx="24" cy="46" rx="22" ry="4" fill="#1e3246" opacity=".18"/>${landmarkArt(landmarkFor(c.name, c.lat))}</g>
+        <rect class="map-b" x="${f(x - bw / 2)}" y="${f(ty - 16)}" width="${f(bw)}" height="37" rx="11" fill="#fff8ea" stroke="${c.color}" stroke-width="2"/>
         <text x="${f(x)}" y="${f(ty)}" text-anchor="middle" class="map-l">${c.n}. ${esc(sized[i]!.name)}</text>
         <text x="${f(x)}" y="${f(ty + 14)}" text-anchor="middle" class="map-s">${c.local ? `${esc(c.local)} · ` : ""}${c.nights}n</text></g>`,
     };
