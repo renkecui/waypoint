@@ -475,3 +475,8 @@ g.map-go:focus-visible .map-b { stroke: #1e3246; stroke-width: 3.5; }
 .city:focus { outline: none; }
 .city.found { animation: found 1.8s ease-out; }
 @keyframes found { 0%, 55% { box-shadow: 0 0 0 4px var(--c); } 100% { box-shadow: 0 0 0 4px transparent; } }
+
+/* ---------- share pop-up ---------- */
+dialog#dlg:has(.share-b) { width: min(380px, calc(100vw - 24px)); }
+.share-b { display: grid; gap: 12px; }
+.share-b .btn { width: 100%; min-height: 48px; font-size: 16px; }

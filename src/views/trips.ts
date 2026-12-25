@@ -391,16 +391,14 @@ function notesTab(t: Trip, ro: boolean): string {
 
 export function shareDialog(t: Trip, saved: boolean): string {
   const link = t.shareId ? shareLink(t.shareId) : "";
-  return `<div class="fd-h"><p class="kicker">Share</p><h3>${esc(t.title)}</h3><button class="x" data-action="close" aria-label="Close">✕</button></div>
-    <div class="fd-b form">
-      <p class="small">Anyone who has the link and logs in can view this trip, including its flights, checklist and notes. They can't change it, and they don't see points balances. Your later changes show up for them too.</p>
-      ${
-        link
-          ? `${saved ? "" : `<p class="err">Not saved yet. The link works once you're back online.</p>`}<label><span>Link</span><input id="share-link" readonly value="${esc(link)}"></label>
-      <div class="form-foot"><button class="btn danger" data-action="share-off">Stop sharing</button><button class="btn" data-action="share-copy">${"share" in navigator ? "Send link" : "Copy link"}</button></div>`
-          : `<div class="form-foot"><span></span><button class="btn" data-action="share-on">Create link</button></div>`
-      }
-    </div>`;
+  return `<div class="fd-h"><h3>Share trip</h3><button class="x" data-action="close" aria-label="Close">✕</button></div>
+    <div class="fd-b form share-b">${
+      link
+        ? `${saved ? "" : `<p class="err">Not saved yet. The link works once you're back online.</p>`}<input id="share-link" readonly aria-label="Link" value="${esc(link)}">
+      <button class="btn" data-action="share-copy">${"share" in navigator ? "Send link" : "Copy link"}</button>
+      <button class="btn danger" data-action="share-off">Stop sharing</button>`
+        : `<button class="btn" data-action="share-on">Create link</button>`
+    }</div>`;
 }
 
 export type { Traveler };
