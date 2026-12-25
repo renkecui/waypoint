@@ -1,5 +1,5 @@
 import { departure, departureDay, isTrain, legTime, OTHER, picked } from "./flights";
-import { bookedNights, byCheckIn, cityStays } from "./hotels";
+import { plannedHotels } from "./hotels";
 import type { FlightOption, Trip } from "./model";
 
 export interface CostLine {
@@ -44,13 +44,10 @@ export function costLines(t: Trip): { lines: CostLine[]; undecided: string[] } {
   for (const f of t.flights) if (f.groupKey === OTHER) addFlight(f, payers(t, f.who), departure(t, f));
 
   const undecided: string[] = [];
-  const stays = cityStays(t), end = departure(t, { groupKey: "ret:", depart: t.endDate });
-  const groups = [...stays.map((s) => ({ id: s.c.id, name: s.c.name, a: s.a, full: bookedNights(t, s.c.id) >= s.c.nights })), { id: "", name: "", a: "", full: true }];
-  for (const g of groups) {
-    const all = t.hotels.filter((h) => (g.id ? h.cityId === g.id : !t.cities.some((c) => c.id === h.cityId))).sort(byCheckIn);
-    const options = all.filter((h) => !h.booked);
-    if (!g.full && options.length > 1) undecided.push(g.name);
-    for (const h of all.filter((h) => h.booked || (!g.full && options.length === 1))) {
+  const end = departure(t, { groupKey: "ret:", depart: t.endDate });
+  for (const g of plannedHotels(t)) {
+    if (g.undecided) undecided.push(g.name);
+    for (const h of g.hotels) {
       const date = h.checkIn || g.a;
       rows.push({ at: date ? (Date.parse(`${date}T15:00:00Z`) / 6e4) : end, line: { kind: "Hotel", title: h.name, detail: g.name, date, who: payers(t, h.who), usd: h.priceUsd, points: h.points ?? 0, booked: !!h.booked } });
     }

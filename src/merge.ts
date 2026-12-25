@@ -27,9 +27,20 @@ function keepSharing(base: Trip[], mine: Trip[], theirs: Trip[]): Trip[] {
   });
 }
 
+/** Calendar links, one by one: a link turned on or off on either side stays that way. */
+function links(base: AppData["feeds"] = {}, mine: AppData["feeds"] = {}, theirs: AppData["feeds"] = {}) {
+  const out: Record<string, string> = {};
+  for (const k of new Set([...Object.keys(mine), ...Object.keys(theirs)])) {
+    const v = mine[k] === base[k] ? theirs[k] : mine[k];
+    if (v) out[k] = v;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
 export const merge = (base: AppData, mine: AppData, theirs: AppData): AppData => ({
   version: 1,
   travelers: items(base.travelers, mine.travelers, theirs.travelers),
   trips: items(base.trips, keepSharing(base.trips, mine.trips, theirs.trips), theirs.trips),
   shared: items(base.shared, mine.shared, theirs.shared),
+  feeds: links(base.feeds, mine.feeds, theirs.feeds),
 });

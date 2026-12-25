@@ -240,3 +240,16 @@ export async function ask(s: Session, body: object): Promise<Answer> {
   if (!res.ok) throw new CloudError(String(r?.code ?? "ERROR"), res.status);
   return { changes: r.changes, message: typeof r.message === "string" ? r.message : "", left: Number(r.left) };
 }
+
+export const feedUrl = (code: string) => `${AI_URL}/cal/${code}.ics`;
+/** Puts a trip's calendar at its private link, or takes it down. */
+export async function writeFeed(s: Session, code: string, file: string | null): Promise<void> {
+  const headers = { Authorization: `Bearer ${await token(s)}`, "Content-Type": "text/calendar" };
+  let res: Response;
+  try {
+    res = await fetch(feedUrl(code), { method: file === null ? "DELETE" : "PUT", headers, body: file, cache: "no-store", credentials: "omit", signal: AbortSignal.timeout(20_000) });
+  } catch {
+    throw new CloudError("NETWORK");
+  }
+  if (!res.ok) throw new CloudError(String((await res.json().catch(() => ({})))?.code ?? "ERROR"), res.status);
+}

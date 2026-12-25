@@ -10,18 +10,20 @@ import { routeMap } from "../map";
 import { isNew, isOn, memberName, shareLink, sharePath, travelerId } from "../share";
 import { trip as cleanTrip } from "../validate";
 import { cityCounts, placesOverview } from "./city";
+import { calendarTab } from "./calendar";
 import { costsTab } from "./costs";
 import { hotelsTab } from "./hotels";
+import { PLANE, TRAIN } from "./icons";
 import { avatar } from "./travelers";
 
 export const TRIP_TABS = [
   ["overview", "Overview"],
+  ["calendar", "Calendar"],
   ["travelers", "Travelers"],
   ["flights", "Transport"],
   ["hotels", "Hotels"],
   ["costs", "Costs"],
-  ["checklist", "Checklist"],
-  ["notes", "Notes"],
+  ["checklist", "Checklist &amp; notes"],
 ] as const;
 export type TripTab = (typeof TRIP_TABS)[number][0];
 
@@ -222,7 +224,7 @@ export function tripPage(d: AppData, t: Trip, tab: TripTab, viewing?: string, as
   </section>
   ${tabsNav(base, tab)}
   <section class="wrap tab-body">${
-    tab === "overview" ? overview(t, ro, base) : tab === "travelers" ? travelersTab(d, t, ro) : tab === "flights" ? flightsTab(d, t, ro) : tab === "hotels" ? hotelsTab(t, ro) : tab === "costs" ? costsTab(d, t, sessionStorage.getItem(`waypoint:costs:${t.id}`) ?? "") : tab === "checklist" ? checklist(t, ro) : notesTab(t, ro)
+    tab === "overview" ? overview(t, ro, base) : tab === "travelers" ? travelersTab(d, t, ro) : tab === "flights" ? flightsTab(d, t, ro) : tab === "hotels" ? hotelsTab(t, ro) : tab === "costs" ? costsTab(d, t, sessionStorage.getItem(`waypoint:costs:${t.id}`) ?? "") : tab === "calendar" ? calendarTab(d, t, base, sessionStorage.getItem(`waypoint:day:${t.id}`) ?? "", ro) : checklist(t, ro)
   }</section>`;
 }
 
@@ -306,8 +308,6 @@ function ticket(t: Trip, o: FlightOption, title: string, ro: boolean): string {
   </article>`;
 }
 
-const PLANE = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c1 0 1.6 1.2 1.6 2.8V9l7.4 4.6v2.2l-7.4-2.2v4.2l2.4 1.9v1.7l-4-1.1-4 1.1v-1.7l2.4-1.9v-4.2L3 15.8v-2.2L10.4 9V4.8C10.4 3.2 11 2 12 2z"/></svg>`;
-const TRAIN = `<svg class="train" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3zM5 11h14M8.5 14h.01M15.5 14h.01M9 17l-2.5 4M15 17l2.5 4"/></svg>`;
 /** A checkbox drawn as an airplane or a train that turns green. */
 const planeBox = (attrs: string, train = false) => `<span class="plane"><input type="checkbox" ${attrs}>${train ? TRAIN : PLANE}</span>`;
 const bookedBox = (o: FlightOption | undefined, ro: boolean, where: string) =>
@@ -450,20 +450,18 @@ export function readFlightForm(form: HTMLFormElement): Omit<FlightOption, "id"> 
 
 function checklist(t: Trip, ro: boolean): string {
   const n = t.todos.filter((x) => x.done).length;
-  return `<div class="card"><div class="row-h"><p class="kicker">Checklist</p><span class="chip">${n} / ${t.todos.length}</span></div>
+  return `<div class="two"><div class="card"><div class="row-h"><p class="kicker">Checklist</p><span class="chip">${n} / ${t.todos.length}</span></div>
     <div class="progress"><i style="width:${(n / Math.max(1, t.todos.length)) * 100}%"></i></div>
     <ul class="todo">${t.todos.map((x) => `<li><label><input type="checkbox" data-action="todo" data-id="${esc(x.id)}" ${x.done ? "checked" : ""} ${ro ? "disabled" : ""}><span>${esc(x.text)}</span></label>${ro ? "" : `<button class="icon" data-action="del-todo" data-id="${esc(x.id)}" aria-label="Delete item">✕</button>`}</li>`).join("")}</ul>
-    ${ro ? "" : `<form id="todo-form" class="inline-form" autocomplete="off"><input name="text" maxlength="300" placeholder="Add a to-do" required><button class="btn" type="submit">Add</button></form>`}</div>`;
-}
-
-function notesTab(t: Trip, ro: boolean): string {
-  return `<div class="two">
+    ${ro ? "" : `<form id="todo-form" class="inline-form" autocomplete="off"><input name="text" maxlength="300" placeholder="Add a to-do" required><button class="btn" type="submit">Add</button></form>`}</div>
+    <div class="notes-side">
+    ${ro ? `<div class="card"><p class="kicker">Notes</p><p class="pre">${esc(t.notes) || "No notes yet."}</p></div>` : `<form class="card" id="notes-form"><p class="kicker">Notes</p><textarea name="notes" aria-label="Notes" rows="8" maxlength="5000">${esc(t.notes)}</textarea><button class="btn" type="submit">Save notes</button></form>`}
     <div class="card"><p class="kicker">Rules</p><ol class="rules">
       <li>${t.startDate ? `Dates: ${esc(fmtRange(t.startDate, t.endDate))}${t.flexibleDates ? " (flexible)" : ""}` : `Length: ${tripDays(t)} days, dates not set`}</li>
       <li>Target $${t.budget.targetPerTicketUsd} per one-way ticket, hard cap $${t.budget.capPerTicketUsd}.</li>
       <li>At most ${t.budget.maxConnections} connection${t.budget.maxConnections === 1 ? "" : "s"} each way.</li>
     </ol>${ro ? "" : `<a class="link" href="#/trips/${esc(t.id)}/edit">Edit rules →</a>`}</div>
-    ${ro ? `<div class="card"><p class="kicker">Notes</p><p class="pre">${esc(t.notes) || "No notes yet."}</p></div>` : `<form class="card" id="notes-form"><p class="kicker">Notes</p><textarea name="notes" rows="10" maxlength="5000">${esc(t.notes)}</textarea><button class="btn" type="submit">Save notes</button></form>`}
+    </div>
   </div>`;
 }
 

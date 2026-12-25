@@ -1,11 +1,14 @@
 import * as cloud from "./cloud";
 import { merge } from "./merge";
-import { emptyData, type AppData, type Member } from "./model";
-import { allShares, isOn, readShared, shareChanges } from "./share";
-import { appData } from "./validate";
+import { emptyData, type AppData, type Member, type Trip } from "./model";
+import { calendarFile } from "./calendar";
+import { allShares, isOn, newFeedCode, readShared, shareChanges } from "./share";
+import { appData, isFeedCode } from "./validate";
 
 const SESSION = "waypoint:session";
 const CACHE = "waypoint:cache:v1";
+/** What this browser last sent to each calendar link, and links still to be taken down. */
+const FEEDS = "waypoint:feeds";
 /** Where versions without accounts kept their data. */
 const OLD = "waypoint:data:v1";
 
@@ -17,6 +20,13 @@ const readJson = (key: string): any => {
   } catch {
     return null;
   }
+};
+
+/** A short fingerprint, to tell whether a calendar changed. */
+const mark = (s: string) => {
+  let a = 5381, b = 52711;
+  for (let i = 0; i < s.length; i++) (a = (a * 33) ^ s.charCodeAt(i)), (b = (b * 31) ^ s.charCodeAt(i));
+  return `${(a >>> 0).toString(36)}${(b >>> 0).toString(36)}`;
 };
 
 /**
@@ -35,6 +45,7 @@ class Store {
   private rev = 0;
   private running: Promise<void> | null = null;
   private visits = new Map<string, number>();
+  private feedChecks = new Map<string, number>();
   private invited = new Set<string>();
   private onChange: () => void = () => {};
   private onStatus: () => void = () => {};
@@ -92,6 +103,7 @@ class Store {
   /** Ends the login here and removes this browser's copy. */
   logOut() {
     localStorage.removeItem(CACHE);
+    localStorage.removeItem(FEEDS);
     this.end();
   }
 
@@ -104,7 +116,9 @@ class Store {
   }
 
   async deleteAccount() {
-    await cloud.deleteAccount(this.user!, shareChanges(this.base, emptyData()), this.data.shared.map((x) => x.id));
+    const who = this.user!, codes = Object.values(this.data.feeds ?? {});
+    await cloud.deleteAccount(who, shareChanges(this.base, emptyData()), this.data.shared.map((x) => x.id));
+    await Promise.allSettled(codes.map((c) => cloud.writeFeed(who, c, null)));
     this.logOut();
   }
 
@@ -120,8 +134,13 @@ class Store {
 
   async update(fn: (d: AppData) => void) {
     if (!this.user) return;
+    const had = Object.values(this.data.feeds ?? {});
     fn(this.data);
+    // A link goes with its trip.
+    for (const k of Object.keys(this.data.feeds ?? {})) if (![...this.data.trips, ...this.data.shared].some((x) => x.id === k)) delete this.data.feeds![k];
     this.data = appData(this.data);
+    const gone = had.filter((c) => !Object.values(this.data.feeds ?? {}).includes(c));
+    if (gone.length) this.noteFeeds((n) => void n.drop.push(...gone));
     this.dirty = true;
     this.rev++;
     this.cache();
@@ -187,6 +206,7 @@ class Store {
       }
       localStorage.setItem(SESSION, JSON.stringify(who)); // the refresh token may have changed
       this.setStatus("synced");
+      void this.sendFeeds();
     } catch (e) {
       if (gone()) return;
       // Unsent edits stay in this browser and go up after the next login.
@@ -198,6 +218,80 @@ class Store {
   private take(r: cloud.Remote | null) {
     this.base = r ? appData(JSON.parse(r.json)) : emptyData();
     this.version = r?.version ?? null;
+  }
+
+  /* ---------- calendar links ---------- */
+
+  private feedNotes(): { sent: Record<string, string>; drop: string[] } {
+    const n = readJson(FEEDS);
+    return { sent: { ...n?.sent }, drop: Array.isArray(n?.drop) ? n.drop.filter(isFeedCode) : [] };
+  }
+  private noteFeeds(fn: (n: { sent: Record<string, string>; drop: string[] }) => void) {
+    const n = this.feedNotes();
+    fn(n);
+    localStorage.setItem(FEEDS, JSON.stringify(n));
+  }
+
+  feed = (key: string) => (this.data.feeds?.[key] ? cloud.feedUrl(this.data.feeds[key]!) : undefined);
+
+  /** Makes a private calendar link for a trip. It's saved only once the calendar is there. */
+  async startFeed(key: string, d: AppData, t: Trip) {
+    const who = this.user!, code = newFeedCode(), file = calendarFile(d, t);
+    await cloud.writeFeed(who, code, file);
+    if (this.user !== who) return;
+    this.noteFeeds((n) => void (n.sent[code] = mark(file)));
+    await this.update((data) => void (data.feeds = { ...data.feeds, [key]: code }));
+  }
+
+  /** Turns a link off. True once it no longer works; otherwise it's tried again later. */
+  async stopFeed(key: string): Promise<boolean> {
+    const code = this.data.feeds?.[key];
+    await this.update((data) => void delete data.feeds?.[key]);
+    await this.sendFeeds();
+    return !code || !this.feedNotes().drop.includes(code);
+  }
+
+  /** Sends a trip to its link if it changed since this browser last did. */
+  async sendFeed(key: string, d: AppData, t: Trip) {
+    const who = this.user, code = this.data.feeds?.[key];
+    if (!who || !code) return;
+    const file = calendarFile(d, t), now = mark(file);
+    if (this.feedNotes().sent[code] === now) return;
+    await cloud.writeFeed(who, code, file);
+    if (this.user !== who) return;
+    if (this.data.feeds?.[key] === code) this.noteFeeds((n) => void (n.sent[code] = now));
+    else this.noteFeeds((n) => void n.drop.push(code)); // turned off meanwhile
+  }
+
+  /** Brings the links of this account's own trips up to date. Whatever fails goes out next time. */
+  private async sendFeeds() {
+    const who = this.user;
+    if (!who) return;
+    for (const code of this.feedNotes().drop) {
+      try {
+        await cloud.writeFeed(who, code, null);
+      } catch (e) {
+        if (!(e instanceof cloud.CloudError && e.code === "NOT_YOURS")) continue;
+      }
+      if (this.user !== who) return;
+      this.noteFeeds((n) => void ((n.drop = n.drop.filter((c) => c !== code)), delete n.sent[code]));
+    }
+    if (this.dirty) return; // the save that follows sends them
+    for (const t of [...this.data.trips]) await this.sendFeed(t.id, this.data, t).catch(() => {});
+  }
+
+  /** The same for trips others share, which are only read now and then. Someone no longer on a trip loses their link. */
+  async sendSharedFeeds(standing: Map<string, string>) {
+    const who = this.user;
+    for (const { id } of [...this.data.shared]) {
+      if (!who || this.user !== who || !this.data.feeds?.[id] || !standing.has(id)) continue;
+      if (standing.get(id) !== "confirmed") await this.stopFeed(id);
+      else if (Date.now() - (this.feedChecks.get(id) ?? 0) > 600_000) {
+        this.feedChecks.set(id, Date.now());
+        const copy = await cloud.readShare(who, id).catch(() => null), d = copy && readShared(copy.json);
+        if (d?.trips[0]) await this.sendFeed(id, d, d.trips[0]).catch(() => {});
+      }
+    }
   }
 
   /* ---------- sharing ---------- */

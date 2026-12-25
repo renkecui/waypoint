@@ -12,5 +12,5 @@ export const GOOGLE_CLIENT_ID: string = "87004014758-8vc7u00ac9fks8k2be79tf2pr0b
 export const EMULATOR = import.meta.env.DEV && import.meta.env.VITE_EMULATOR === "1";
 export const configured = EMULATOR || (PROJECT_ID !== "" && API_KEY !== "");
 
-/** The helper that turns a sentence into suggested trip changes (worker/). Empty hides the chat. */
+/** The helper (worker/): turns a sentence into suggested trip changes, and keeps the calendar links people turn on. */
 export const AI_URL: string = EMULATOR ? "http://localhost:8799" : "https://waypoint-ai.renkecui-5b4.workers.dev";

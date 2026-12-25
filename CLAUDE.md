@@ -12,4 +12,6 @@
 - The chat's helper (`worker/`, a Cloudflare Worker on the free plan) only suggests changes. Keep it free: never add
   billing, and keep the daily limits. `brief` in `src/edits.ts` decides what it sees: no names, emails, points, member
   numbers or notes. Suggestions are untrusted: check them in `applyEdits`, and save only after the person presses Apply.
+- The same Worker keeps the calendar links people turn on. They open without a login, so they must stay opt-in, keep
+  their long random code, and never include prices, points, notes or emails (`calendarFile` in `src/calendar.ts`).
 - Flight search, if added, runs in code against flight data APIs, never through AI tools.

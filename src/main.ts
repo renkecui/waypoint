@@ -1,4 +1,5 @@
 import "./styles.css";
+import { calendarFile } from "./calendar";
 import { startChat } from "./chat";
 import { CloudError, sendReset } from "./cloud";
 import { configured } from "./config";
@@ -12,6 +13,7 @@ import { download, $, uid } from "./ui";
 import { accountPage, loginPage, STATUS, type LoginMode } from "./views/account";
 import { hasPlace, mapUrl, MAX_PLACES, readLink, readPasted, readSavedFile, type Saved } from "./places";
 import { cityPage, importForm, placeForm, readPlaceForm, readReview, reviewForm, sortSaved, type Draft } from "./views/city";
+import { connectDialog } from "./views/calendar";
 import { hotelForm, readHotelForm } from "./views/hotels";
 import { accountRowHtml, readTravelerForm, travelerForm, travelerProfile, travelersList } from "./views/travelers";
 import type { AppData, FlightOption, Member, Trip } from "./model";
@@ -124,7 +126,7 @@ function renderPage(): void {
   updateNightsSum();
 }
 
-const tabOf = (s?: string) => (TRIP_TABS.some(([k]) => k === s) ? s : "overview") as TripTab;
+const tabOf = (s?: string) => (s === "notes" ? "checklist" : TRIP_TABS.some(([k]) => k === s) ? s : "overview") as TripTab;
 const notice = (h: string, p: string, action: string) =>
   `<section class="page narrow center"><div class="card lock-card"><h1 class="display sm">${h}</h1>${p ? `<p class="muted">${p}</p>` : ""}${action}</div></section>`;
 
@@ -154,6 +156,7 @@ async function loadShared(id: string) {
     if (JSON.stringify(d().shared.find((x) => x.id === id)) !== JSON.stringify(entry))
       await store.update((data) => void (data.shared = [entry, ...data.shared.filter((x) => x.id !== id)]));
   }
+  if (next.data) void store.sendFeed(id, next.data, next.data.trips[0]!).catch(() => {});
   if (changed && route()[0] === "shared" && !dlg.open) rerender();
 }
 
@@ -174,6 +177,7 @@ async function refreshPeople() {
   if (store.user !== who) return;
   if (JSON.stringify([[...members], [...standing]]) !== before && !busy() && route()[0] !== "shared") rerender();
   showMembers();
+  void store.sendSharedFeeds(standing);
 }
 
 const asks = () => d().trips.flatMap((trip) => (members.get(trip.shareId ?? "") ?? []).filter((m) => !m.confirmed).map((m) => ({ trip, m })));
@@ -517,6 +521,47 @@ document.addEventListener("click", async (e) => {
       rerender();
       return [...document.querySelectorAll<HTMLElement>('[data-action="cost-who"]')].find((x) => x.dataset.who === who)?.focus();
     }
+    case "cal-day": {
+      const shown = viewing?.trips[0] ?? t, day = el.dataset.day!;
+      if (!shown) return;
+      sessionStorage.setItem(`waypoint:day:${shown.id}`, day);
+      rerender();
+      return document.querySelector<HTMLElement>(`[data-action="cal-day"][data-day="${day}"]`)?.focus({ preventScroll: true });
+    }
+    case "cal-connect":
+    case "cal-on":
+    case "cal-off":
+    case "cal-copy":
+    case "cal-file": {
+      const data = viewing ?? d(), shown = viewing?.trips[0] ?? t, key = viewing ? shared.id! : t?.id;
+      if (!shown || !key) return;
+      const show = () => openDialog(connectDialog(shown, store.feed(key), !!viewing));
+      if (action === "cal-connect") return show();
+      if (action === "cal-file") return download(`${shown.title.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "") || "trip"}.ics`, calendarFile(data, shown), "text/calendar");
+      if (action === "cal-copy") {
+        try {
+          await navigator.clipboard.writeText(store.feed(key) ?? "");
+          return flash("Link copied to clipboard");
+        } catch {
+          return flash("Couldn't copy the link.");
+        }
+      }
+      if (action === "cal-off") {
+        if (!confirm("Turn off this link? Calendars that use it stop getting updates.")) return;
+        const done = await store.stopFeed(key);
+        if (dlg.open) show();
+        return flash(done ? "The link is off." : "The link stops working once you're back online.");
+      }
+      (el as HTMLButtonElement).disabled = true;
+      try {
+        await store.startFeed(key, data, shown);
+      } catch (err) {
+        (el as HTMLButtonElement).disabled = false;
+        const code = (err as CloudError).code;
+        return flash(code === "NETWORK" ? "No connection. Try again." : code === "YOUR_LIMIT" || code === "ALL_USED" ? "Too many calendar updates today. Try again tomorrow." : "Couldn't make the link. Try again.");
+      }
+      return dlg.open ? show() : undefined;
+    }
     case "add-place":
       return t && openDialog(placeForm(t, el.dataset.city ?? "", el.dataset.kind === "eat" ? "eat" : "do"));
     case "edit-place": {
@@ -696,6 +741,12 @@ document.addEventListener("click", async (e) => {
 document.addEventListener("change", async (e) => {
   const el = e.target as HTMLInputElement;
   const [, id] = route();
+  // Saved on leaving the box, so ticking the checklist next to it can't lose what was typed.
+  if (el.matches("#notes-form textarea"))
+    return void (await store.update((data) => {
+      const t = data.trips.find((x) => x.id === id);
+      if (t) t.notes = el.value;
+    }));
   if (el.dataset.action === "todo") {
     await store.update((data) => {
       const x = data.trips.find((t) => t.id === id)?.todos.find((x) => x.id === el.dataset.id);

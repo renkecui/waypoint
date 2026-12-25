@@ -36,3 +36,16 @@ export function saveHotel(t: Trip, h: HotelStay) {
   const i = t.hotels.findIndex((x) => x.id === h.id);
   i >= 0 ? (t.hotels[i] = h) : t.hotels.push(h);
 }
+
+/**
+ * The hotels to plan around, city by city: the booked ones, or the city's one option. With
+ * more than one option left it's `undecided`. The last entry has stays whose city is gone.
+ */
+export function plannedHotels(t: Trip): { name: string; a: string; b: string; undecided: boolean; hotels: HotelStay[] }[] {
+  const groups = [...cityStays(t).map((s) => ({ id: s.c.id, name: s.c.name, a: s.a, b: s.b, full: bookedNights(t, s.c.id) >= s.c.nights })), { id: "", name: "", a: "", b: "", full: true }];
+  return groups.map(({ id, name, a, b, full }) => {
+    const all = t.hotels.filter((h) => (id ? h.cityId === id : !t.cities.some((c) => c.id === h.cityId))).sort(byCheckIn);
+    const options = all.filter((h) => !h.booked).length;
+    return { name, a, b, undecided: !full && options > 1, hotels: all.filter((h) => h.booked || (!full && options === 1)) };
+  });
+}

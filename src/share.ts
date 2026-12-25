@@ -10,6 +10,9 @@ const LETTERS = "23456789abcdefghijkmnpqrstuvwxyz"; // 32, without the easily co
  */
 export const newShareId = () => [...crypto.getRandomValues(new Uint8Array(6))].map((b) => LETTERS[b % 32]).join("");
 
+/** The secret part of a calendar link. Calendar apps can't log in, so it has to be impossible to guess. */
+export const newFeedCode = () => [...crypto.getRandomValues(new Uint8Array(32))].map((b) => LETTERS[b % 32]).join("");
+
 /** "Asia Trip 2027" becomes "asia27". Only there so people can tell links apart. */
 const shortTitle = (title: string) => {
   const words = title.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().match(/[a-z0-9]+/g) ?? [];

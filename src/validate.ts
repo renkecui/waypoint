@@ -140,8 +140,16 @@ export const trip = (t: Record<string, unknown>): Trip => {
   };
 };
 
+export const isFeedCode = (v: unknown): v is string => typeof v === "string" && /^[2-9a-km-np-z]{32}$/.test(v);
+const feeds = (v: unknown): Record<string, string> | undefined => {
+  const l = v && typeof v === "object" ? Object.entries(v).filter(([k, c]) => /^[\w-]{1,64}$/.test(k) && isFeedCode(c)).slice(0, 300) : [];
+  return l.length ? Object.fromEntries(l) : undefined;
+};
+
 export function appData(raw: unknown): AppData {
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const links = feeds(r.feeds);
   return { version: 1, travelers: arr(r.travelers, traveler, 100), trips: arr(r.trips, trip, 200),
-    shared: arr(r.shared, (x) => ({ id: str(x.id, 40), title: str(x.title, 80) || "Shared trip", startDate: date(x.startDate), endDate: date(x.endDate) }), 100).filter((x) => isShareId(x.id)) };
+    shared: arr(r.shared, (x) => ({ id: str(x.id, 40), title: str(x.title, 80) || "Shared trip", startDate: date(x.startDate), endDate: date(x.endDate) }), 100).filter((x) => isShareId(x.id)),
+    ...(links && { feeds: links }) };
 }

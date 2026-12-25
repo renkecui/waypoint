@@ -137,6 +137,8 @@ export interface AppData {
   trips: Trip[];
   /** Other people's trips this account was invited to. `id` is the share id. */
   shared: SharedTrip[];
+  /** Private calendar links that are on: trip id, or share id for someone else's trip, to the link's code. */
+  feeds?: Record<string, string>;
 }
 
 export const emptyData = (): AppData => ({ version: 1, travelers: [], trips: [], shared: [] });

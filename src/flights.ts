@@ -72,11 +72,23 @@ export const departure = (t: Trip, f: Pick<FlightOption, "groupKey" | "depart">)
 /** The day a flight leaves, in days since 1970, if its departure says. */
 export const departureDay = (t: Trip, f: Pick<FlightOption, "groupKey" | "depart">) => departs(t, f).day;
 
-function departs(t: Trip, f: Pick<FlightOption, "groupKey" | "depart">): { day?: number; time: number; near: number } {
-  const s = f.depart.toLowerCase();
+function departs(t: Trip, f: Pick<FlightOption, "groupKey" | "depart">): { day?: number; time: number; near: number; timed: boolean } {
   const start = dayNo(t.startDate || "2001-01-01"), end = t.endDate ? dayNo(t.endDate) : start + (t.durationDays ?? 1) - 1;
   const near = f.groupKey.startsWith("out:") ? start : end;
+  return { ...readWhen(f.depart, start, near, f.groupKey === OTHER ? start : near - 3), near };
+}
 
+/** When a flight leaves and lands, in local days since 1970 and minutes into the day. Parts it doesn't say are left out. */
+export function flightTimes(t: Trip, f: FlightOption): { day?: number; time?: number; endDay?: number; endTime?: number } {
+  const d = t.startDate ? departs(t, f) : undefined;
+  if (d?.day === undefined) return {};
+  const a = readWhen(f.arrive, d.day, d.day, d.day - 1), later = Number(/\+ ?([1-3])\b/.exec(f.arrive)?.[1] ?? 0);
+  return { day: d.day, time: d.timed ? d.time : undefined, endDay: a.day ?? (later ? d.day + later : undefined), endTime: a.timed ? a.time : undefined };
+}
+
+/** Reads a day and time. Without a year it's the date closest to `near`; a weekday alone is the first one from `from` on. */
+function readWhen(text: string, start: number, near: number, from: number): { day?: number; time: number; timed: boolean } {
+  const s = text.toLowerCase();
   const iso = s.match(/\b(\d{4})-(\d\d?)-(\d\d?)\b/), us = s.match(/\b(\d\d?)\/(\d\d?)\b/);
   const name = MONTHS.join("|"), md = s.match(new RegExp(`\\b(${name})[a-z]*\\.? (\\d\\d?)\\b(?!:)`)), dm = s.match(new RegExp(`\\b(\\d\\d?) (${name})`));
   const month = iso ? +iso[2]! : us ? +us[1]! : md ? MONTHS.indexOf(md[1]!) + 1 : dm ? MONTHS.indexOf(dm[2]!) + 1 : 0;
@@ -90,13 +102,12 @@ function departs(t: Trip, f: Pick<FlightOption, "groupKey" | "depart">): { day?:
     // No year given: the one closest to the trip, so New Year trips work.
     day = iso ? on(+iso[1]!) : [y - 1, y, y + 1].map(on).sort((a, b) => Math.abs(a - near) - Math.abs(b - near))[0]!;
   } else if (week >= 0) {
-    const from = f.groupKey === OTHER ? start : near - 3;
     day = from + ((((week - 4 - from) % 7) + 7) % 7); // day 0 was a Thursday
   }
 
   const h12 = s.match(/\b(\d\d?)(?::(\d\d))? ?([ap])\.?m\b/), h24 = s.match(/\b(\d\d?):(\d\d)\b/);
   const time = h12 ? (+h12[1]! % 12) * 60 + +(h12[2] ?? 0) + (h12[3] === "p" ? 720 : 0) : h24 ? +h24[1]! * 60 + +h24[2]! : DAY - 1;
-  return { day, time, near };
+  return { day, time, timed: !!(h12 || h24) };
 }
 
 export const byDeparture = (t: Trip) => (a: FlightOption, b: FlightOption) => departure(t, a) - departure(t, b) || a.priceUsd - b.priceUsd;

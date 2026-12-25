@@ -17,7 +17,9 @@ with accounts and storage on Firebase's free plan.
   links and names; they're sorted into the trip's cities on your device.
 - **Costs:** a ledger of what's locked in or booked, with a running total, for everyone or one
   traveler.
-- **Checklist and notes** per trip.
+- **Calendar:** cities, flights, trains and hotels by week and by day. Add the trip to Google or Apple Calendar with a
+  private link that keeps itself up to date, or download it as a file.
+- **Checklist and notes** per trip, on one page.
 - **Edit by chat:** ask for a change in plain English on your own trips, see exactly what it would do,
   then apply or cancel it. 20 requests a day per person.
 
@@ -45,9 +47,14 @@ The site is public, but trips are not:
 - If two devices edit at once, changes to different trips are both kept. For the same trip,
   the last one to save wins.
 - **Edit by chat:** the request and the trip go to a small Cloudflare Worker (`worker/`), which asks an AI model
-  for suggested changes. It checks your login, keeps count of requests, and stores and logs nothing else.
+  for suggested changes. It checks your login, keeps count of requests, and keeps and logs nothing of the request.
   Traveler names and emails are swapped for stand-ins first; points balances, member numbers, preferences and notes are never sent.
   `src/edits.ts` checks every suggestion, and nothing is saved until you press Apply.
+- **Calendar links:** off until someone turns one on. The browser then writes the trip's calendar (cities and their plans, dates,
+  flights, trains, hotels and travelers' names) to the same Worker, at an address with a 160-bit random code, because calendar apps
+  can't log in. Anyone with the address can read it. Prices, points, notes and emails are left out. Turning the link off or
+  deleting the trip or account removes it. An accepted traveler makes their own link, which their browser updates and
+  which it removes once they're off the trip.
 - The Content Security Policy allows network requests only to Firebase and that Worker. No analytics,
   cookies, third-party scripts or web fonts.
 - Waypoint never asks for airline, hotel or bank passwords.
@@ -92,6 +99,8 @@ Pushing to `main` runs `.github/workflows/deploy.yml`, which tests, builds and p
 | `src/share.ts` | Share links and what a shared copy contains |
 | `src/merge.ts` | Combines edits from two devices |
 | `firestore.rules` | Who can read and write what |
+| `src/calendar.ts` | What's on each day, and the file calendar apps read |
+| `worker/` | Cloudflare Worker for edit by chat and calendar links. Deploy it with `npx wrangler deploy` from that folder |
 | `src/places.ts` | Map links, reading saved places, matching them to cities |
 | `src/validate.ts` | Cleans every piece of loaded data |
 | `src/views/` | Trips, travelers, login and account screens |

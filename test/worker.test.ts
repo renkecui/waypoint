@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 // @ts-expect-error plain JavaScript, deployed on its own
-import { Counter, firstJson, handle, PER_DAY, PER_PERSON, verify } from "../worker/index.js";
+import { CAL_PER_PERSON, Counter, Feed, firstJson, handle, PER_DAY, PER_PERSON, verify } from "../worker/index.js";
 
 const alg = { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" };
 const b64 = (x: string | ArrayBuffer) =>
@@ -97,5 +97,49 @@ describe("firstJson", () => {
   it("finds the object among other text", () => {
     expect(firstJson('```json\n{"a":"}\\"{","b":{"c":1}}\n``` Wait, {x}')).toEqual({ a: '}"{', b: { c: 1 } });
     for (const s of ["", "none", "{", "{a}", '{"a":1']) expect(firstJson(s)).toBeNull();
+  });
+});
+
+describe("calendar links", () => {
+  const code = "a".repeat(32), file = "BEGIN:VCALENDAR\r\nX:1\r\nEND:VCALENDAR\r\n";
+  function feeds() {
+    const all = new Map<string, any>(), counts = new Map<string, unknown>();
+    const store = (m: Map<string, unknown>) => ({ storage: { get: async (k: string) => structuredClone(m.get(k)), put: async (k: string, v: unknown) => void m.set(k, structuredClone(v)), deleteAll: async () => m.clear() } });
+    const c = new Counter(store(counts));
+    const env = { ORIGIN, PROJECT_ID: "p", COUNTER: { idFromName: (n: string) => n, get: () => ({ fetch: (u: string, i: RequestInit) => c.fetch(new Request(u, i)) }) },
+      FEEDS: { idFromName: (n: string) => n, get: (n: string) => (all.has(n) || all.set(n, new Feed(store(new Map()))), { fetch: (u: string, i?: RequestInit) => all.get(n).fetch(new Request(u, i)) }) } };
+    return (method: string, o: { who?: string; body?: string; origin?: string; url?: string } = {}) =>
+      handle(new Request(o.url ?? `https://w.test/cal/${code}.ics`, { method, headers: method === "GET" ? {} : { Origin: o.origin ?? ORIGIN, Authorization: `Bearer ${o.who ?? "u1"}` }, body: o.body }), env,
+        async (t: string) => { if (!t || t === "Bearer") throw Object.assign(new Error(), { status: 401 }); return t; }) as Promise<Response>;
+  }
+  it("are off until made, open without a login, and close again", async () => {
+    const send = feeds();
+    expect((await send("GET")).status).toBe(404);
+    expect((await send("PUT", { body: file })).status).toBe(200);
+    const r = await send("GET");
+    expect([r.status, r.headers.get("content-type"), await r.text()]).toEqual([200, "text/calendar; charset=utf-8", file]);
+    expect((await send("DELETE")).status).toBe(200);
+    expect((await send("GET")).status).toBe(404);
+  });
+  it("change only for the account that made them, from the site", async () => {
+    const send = feeds();
+    await send("PUT", { body: file });
+    expect((await send("PUT", { body: file, who: "u2" })).status).toBe(403);
+    expect((await send("DELETE", { who: "u2" })).status).toBe(403);
+    expect((await send("DELETE", { origin: "https://evil.test" })).status).toBe(403);
+    expect((await send("PUT", { body: file, who: "" })).status).toBe(401);
+    expect((await send("GET")).status).toBe(200);
+  });
+  it("take only calendars, up to a limit", async () => {
+    const send = feeds();
+    expect((await send("PUT", { body: "<script>" })).status).toBe(400);
+    expect((await send("PUT", { body: `BEGIN:VCALENDAR\r\n${"x".repeat(300_001)}\r\nEND:VCALENDAR\r\n` })).status).toBe(413);
+    for (let i = 0; i < CAL_PER_PERSON; i++) await send("PUT", { body: file });
+    expect((await send("PUT", { body: file })).status).toBe(429);
+    expect((await send("PUT", { body: file, who: "u2", url: `https://w.test/cal/${"b".repeat(32)}.ics` })).status).toBe(200);
+  });
+  it("move plain http over to https", async () => {
+    const r = await feeds()("GET", { url: `http://w.test/cal/${code}.ics` });
+    expect([r.status, r.headers.get("location")]).toEqual([301, `https://w.test/cal/${code}.ics`]);
   });
 });
