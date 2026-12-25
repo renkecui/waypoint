@@ -6,3 +6,4 @@ dist/
 *.waypoint.json
 *-debug.log
 .firebase/
+.vitest/

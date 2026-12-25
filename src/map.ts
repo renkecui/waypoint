@@ -114,11 +114,12 @@ export function routeMap(trip: Trip, phone = typeof innerWidth === "number" && i
     }
   });
   const taken: Box[] = [...pinBoxes, ...placed.map((o) => o.box)];
+  const go = (c: { n: number }) => `data-action="go-city" data-n="${c.n}"`;
   const stickers = cs.map((c, i) => {
     const [px, py] = pins[i]!, { x, y, box } = placed[i]!, top = box.y0, ty = top + size + 13;
     return {
       lead: `<path d="M${f(px)} ${f(py)}L${f(x)} ${f(y)}" stroke="${c.color}" stroke-width="2" stroke-linecap="round"/>`,
-      art: `<g><g transform="translate(${f(x - size / 2)} ${f(top)}) scale(${(size / 48).toFixed(3)})"><ellipse cx="24" cy="46" rx="22" ry="4" fill="#1e3246" opacity=".18"/>${landmarkArt(landmarkFor(c.name, c.lat))}</g>
+      art: `<g class="map-go" ${go(c)} tabindex="0" role="button" aria-label="${esc(c.name)}: go to its card"><rect x="${f(box.x0)}" y="${f(top)}" width="${f(box.x1 - box.x0)}" height="${f(box.y1 - top)}" rx="10" fill="transparent"/><g transform="translate(${f(x - size / 2)} ${f(top)}) scale(${(size / 48).toFixed(3)})"><ellipse cx="24" cy="46" rx="22" ry="4" fill="#1e3246" opacity=".18"/>${landmarkArt(landmarkFor(c.name, c.lat))}</g>
         <text x="${f(x)}" y="${f(ty)}" text-anchor="middle" class="map-l">${c.n}. ${esc(sized[i]!.name)}</text>
         <text x="${f(x)}" y="${f(ty + 14)}" text-anchor="middle" class="map-s">${c.local ? `${esc(c.local)} · ` : ""}${c.nights}n</text></g>`,
     };
@@ -151,7 +152,7 @@ export function routeMap(trip: Trip, phone = typeof innerWidth === "number" && i
   }
 
   const id = `m${seed}`;
-  return `<svg class="map" viewBox="0 0 ${W} ${H}" role="img" aria-label="Cartoon route map: ${esc(cs.map((c) => c.name).join(", "))}">
+  return `<svg class="map" viewBox="0 0 ${W} ${H}" role="group" aria-label="Cartoon route map: ${esc(cs.map((c) => c.name).join(", "))}">
     <defs><clipPath id="${id}"><rect width="${W}" height="${H}" rx="16"/></clipPath></defs>
     <g clip-path="url(#${id})">
       <rect width="${W}" height="${H}" fill="#9fd0d3"/>
@@ -161,7 +162,7 @@ export function routeMap(trip: Trip, phone = typeof innerWidth === "number" && i
       ${extras.join("")}
       ${legs.map((l) => `<path d="${l.d}" fill="none" stroke="#fff8ea" stroke-width="7" stroke-linecap="round"/><path d="${l.d}" fill="none" stroke="#c8553d" stroke-width="3" stroke-linecap="round" stroke-dasharray="1 8"/>`).join("")}
       ${stickers.map((s) => s.lead).join("")}
-      ${pins.map(([x, y], i) => `<circle cx="${f(x)}" cy="${f(y)}" r="7" fill="${cs[i]!.color}" stroke="#fff8ea" stroke-width="3"/>`).join("")}
+      ${pins.map(([x, y], i) => `<circle class="map-go" ${go(cs[i]!)} cx="${f(x)}" cy="${f(y)}" r="7" fill="${cs[i]!.color}" stroke="#fff8ea" stroke-width="3"/>`).join("")}
       ${stickers.map((s) => s.art).join("")}${chips.join("")}
     </g>
     <rect x="1.5" y="1.5" width="${W - 3}" height="${H - 3}" rx="15" fill="none" stroke="#1e3246" stroke-width="3"/>

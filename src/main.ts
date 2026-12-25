@@ -294,6 +294,16 @@ document.addEventListener("click", async (e) => {
         if (trip) trip.todos = trip.todos.filter((x) => x.id !== el.dataset.id);
       });
       return rerender();
+    case "go-city": {
+      const card = document.getElementById(`city-${el.dataset.n}`);
+      if (!card) return;
+      const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      card.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "start" });
+      card.focus({ preventScroll: true });
+      card.classList.remove("found");
+      void card.offsetWidth; // restart the highlight when the same city is tapped again
+      return card.classList.add("found");
+    }
     case "share":
       return t && openDialog(shareDialog(t, !store.unsaved));
     case "share-on":
@@ -412,9 +422,9 @@ document.addEventListener("input", (e) => {
 
 document.addEventListener("keydown", (e) => {
   const el = e.target as HTMLElement;
-  if ((e.key === "Enter" || e.key === " ") && el.dataset?.flight && !el.dataset.action) {
+  if ((e.key === "Enter" || e.key === " ") && ((el.dataset?.flight && !el.dataset.action) || el.matches?.("g[data-action]"))) {
     e.preventDefault();
-    el.click();
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true })); // SVG elements have no click()
   }
 });
 

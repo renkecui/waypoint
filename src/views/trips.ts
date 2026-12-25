@@ -211,13 +211,13 @@ function overview(t: Trip, ro: boolean): string {
     <div class="card"><p class="kicker">Route</p>${routeMap(t)}</div>
     <div class="card">
       <p class="kicker">Nights</p>
-      <div class="tl">${t.cities.map((c, i) => `<div style="--c:${cityColor(i)};flex:${Math.max(c.nights, 0.6)}"><b>${esc(c.name)}</b><small>${c.nights}n</small></div>`).join("")}</div>
+      <div class="tl">${t.cities.map((c, i) => `<button type="button" data-action="go-city" data-n="${i + 1}" style="--c:${cityColor(i)}"><b>${esc(c.name)}</b><small>${c.nights}n</small></button>`).join("")}</div>
       <p class="muted small" style="margin-top:14px">${t.cities.reduce((n, c) => n + c.nights, 0)} nights${t.startDate && t.endDate ? ` planned · ${days(t.startDate, t.endDate) - 1 - t.arriveOffsetDays} available from ${fmtDate(addDays(t.startDate, t.arriveOffsetDays))}` : ""}</p>
     </div>
   </div>
   <div class="cities">${stays
     .map(
-      ({ c, a, b }, i) => `<article class="city" style="--c:${cityColor(i)}">
+      ({ c, a, b }, i) => `<article class="city" id="city-${i + 1}" tabindex="-1" style="--c:${cityColor(i)}">
       <div class="city-top"><span class="num">${String(i + 1).padStart(2, "0")}</span><span class="loc">${esc(c.local ?? c.name)}</span><svg class="lm" viewBox="-2 -6 52 54" aria-hidden="true">${landmarkArt(landmarkFor(c.name, c.lat ?? 0))}</svg></div>
       <div class="city-in">
         <p class="kicker">${a ? `${fmtDate(a)} – ${fmtDate(b)} · ` : ""}${c.nights} night${c.nights === 1 ? "" : "s"}</p>
