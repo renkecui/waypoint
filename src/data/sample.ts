@@ -26,6 +26,7 @@ export function sampleData(): AppData {
   ];
   return {
     version: 1,
+    shared: [],
     travelers: [
       { id: a, name: "Alex (sample)", color: "#c8553d", homeAirport: "IAH", notes: "Sample traveler.", accounts: [
         { id: crypto.randomUUID(), programId: "as", balance: 52000, updated: "2026-12-01" },

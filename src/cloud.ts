@@ -1,4 +1,5 @@
 import { API_KEY, EMULATOR, PROJECT_ID } from "./config";
+import type { ShareChange } from "./share";
 
 // Talks to Firebase over its REST API, so no third-party script runs on the page.
 
@@ -7,6 +8,8 @@ const key = EMULATOR ? "demo" : API_KEY;
 const AUTH = `${EMULATOR ? "http://127.0.0.1:9099/" : "https://"}identitytoolkit.googleapis.com/v1/accounts`;
 const TOKEN = `${EMULATOR ? "http://127.0.0.1:9099/" : "https://"}securetoken.googleapis.com/v1/token`;
 const DOCS = `${EMULATOR ? "http://127.0.0.1:8080" : "https://firestore.googleapis.com"}/v1/projects/${project}/databases/(default)/documents`;
+
+const ROOT = `projects/${project}/databases/(default)/documents`;
 
 export interface Session {
   uid: string;
@@ -105,18 +108,38 @@ export async function read(s: Session): Promise<Remote | null> {
   }
 }
 
-/** Saves only if the stored copy is still `version` (null: only if there is none yet). */
-export async function write(s: Session, json: string, version: string | null): Promise<string> {
+/** Someone's shared trip, or null when the link is off. */
+export async function readShare(s: Session, id: string): Promise<string | null> {
+  const headers = { Authorization: `Bearer ${await token(s)}` };
+  try {
+    return (await call(`${DOCS}/shares/${id}`, { headers })).fields?.json?.stringValue ?? null;
+  } catch (e) {
+    if (e instanceof CloudError && e.status === 404) return null;
+    throw e;
+  }
+}
+
+/**
+ * Saves only if the stored copy is still `version` (null: only if there is none yet).
+ * Shared copies are saved in the same step, so they always match the account's data.
+ */
+export async function write(s: Session, json: string, version: string | null, shares: ShareChange[]): Promise<string> {
   const headers = { Authorization: `Bearer ${await token(s)}`, "Content-Type": "application/json" };
-  const name = `projects/${project}/databases/(default)/documents/users/${s.uid}`;
-  const update = { update: { name, fields: { json: { stringValue: json } } }, currentDocument: version ? { updateTime: version } : { exists: false } };
-  const r = await call(`${DOCS}:commit`, { method: "POST", headers, body: JSON.stringify({ writes: [update] }) });
+  const update = { update: { name: `${ROOT}/users/${s.uid}`, fields: { json: { stringValue: json } } }, currentDocument: version ? { updateTime: version } : { exists: false } };
+  const r = await call(`${DOCS}:commit`, { method: "POST", headers, body: JSON.stringify({ writes: [update, ...shares.map((x) => shareWrite(s, x))] }) });
   return r.writeResults[0].updateTime;
 }
 
+const shareWrite = (s: Session, x: ShareChange) =>
+  x.json === null
+    ? { delete: `${ROOT}/shares/${x.id}` }
+    : { update: { name: `${ROOT}/shares/${x.id}`, fields: { owner: { stringValue: s.uid }, json: { stringValue: x.json } } } };
+
 /** Deletes the login first: Firebase refuses that when the login is old, and then nothing is lost. */
-export async function deleteAccount(s: Session) {
+export async function deleteAccount(s: Session, shares: ShareChange[]) {
   const t = await token(s);
   await post("delete", { idToken: t });
-  await call(docUrl(s), { method: "DELETE", headers: { Authorization: `Bearer ${t}` } });
+  const headers = { Authorization: `Bearer ${t}`, "Content-Type": "application/json" };
+  const writes = [{ delete: `${ROOT}/users/${s.uid}` }, ...shares.map((x) => shareWrite(s, x))];
+  await call(`${DOCS}:commit`, { method: "POST", headers, body: JSON.stringify({ writes }) });
 }

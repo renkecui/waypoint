@@ -4,7 +4,7 @@ export interface LoyaltyAccount {
   id: string;
   programId: string; // key in PROGRAMS, or "custom"
   customName?: string;
-  /** Optional. Stored only in this browser; shown masked. Never a password. */
+  /** Optional. Shown masked. Never a password. */
   memberNumber?: string;
   balance: number;
   updated: string; // YYYY-MM-DD
@@ -69,12 +69,16 @@ export interface Trip {
   todos: { id: string; text: string; done: boolean }[];
   notes: string;
   created: string;
+  /** Set while a view-only link is on. */
+  shareId?: string;
 }
 
 export interface AppData {
   version: 1;
   travelers: Traveler[];
   trips: Trip[];
+  /** Other people's trips opened from a link. `id` is the share id. */
+  shared: { id: string; title: string }[];
 }
 
-export const emptyData = (): AppData => ({ version: 1, travelers: [], trips: [] });
+export const emptyData = (): AppData => ({ version: 1, travelers: [], trips: [], shared: [] });

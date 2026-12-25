@@ -1,4 +1,4 @@
-import type { AppData } from "./model";
+import type { AppData, Trip } from "./model";
 
 /**
  * Combines edits made on two devices since they last matched (`base`). Each trip or
@@ -19,8 +19,17 @@ function items<T extends { id: string }>(base: T[], mine: T[], theirs: T[]): T[]
   return out;
 }
 
+/** An edit made here mustn't undo sharing that was turned on or off elsewhere. */
+function keepSharing(base: Trip[], mine: Trip[], theirs: Trip[]): Trip[] {
+  return mine.map((t) => {
+    const b = base.find((x) => x.id === t.id), o = theirs.find((x) => x.id === t.id);
+    return b && o && t.shareId === b.shareId && o.shareId !== b.shareId ? { ...t, shareId: o.shareId } : t;
+  });
+}
+
 export const merge = (base: AppData, mine: AppData, theirs: AppData): AppData => ({
   version: 1,
   travelers: items(base.travelers, mine.travelers, theirs.travelers),
-  trips: items(base.trips, mine.trips, theirs.trips),
+  trips: items(base.trips, keepSharing(base.trips, mine.trips, theirs.trips), theirs.trips),
+  shared: items(base.shared, mine.shared, theirs.shared),
 });

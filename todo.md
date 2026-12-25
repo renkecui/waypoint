@@ -1,7 +1,7 @@
 # Todo
 
 ## Next
-- [ ] Trip sharing between travelers: encrypted export of a single trip
+- [ ] Let people with a share link edit the trip, not just view it
 - [ ] Hotel stays per city (name, dates, price, points)
 - [ ] Points plans: which balances pay for which flights, valued at a chosen cents per point
 - [ ] More cities and airports, or let users set coordinates for a city not in the list

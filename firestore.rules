@@ -1,13 +1,28 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // One document per account, open only to that account. Everything else is denied.
+    // One document per account, open only to that account. Anything not listed here is denied.
     match /users/{uid} {
       allow get, delete: if request.auth != null && request.auth.uid == uid;
       allow create, update: if request.auth != null && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(['json'])
         && request.resource.data.json is string
         && request.resource.data.json.size() < 900000;
+    }
+
+    // A view-only copy of one trip. The long random id is the key: anyone logged in who
+    // has it can open that copy. Copies can't be listed, and only their owner can change them.
+    match /shares/{id} {
+      function valid() {
+        return request.resource.data.keys().hasOnly(['json', 'owner'])
+          && request.resource.data.owner == request.auth.uid
+          && request.resource.data.json is string
+          && request.resource.data.json.size() < 900000;
+      }
+      allow get: if request.auth != null;
+      allow create: if request.auth != null && id.size() == 40 && valid();
+      allow update: if request.auth != null && resource.data.owner == request.auth.uid && valid();
+      allow delete: if request.auth != null && resource.data.owner == request.auth.uid;
     }
   }
 }

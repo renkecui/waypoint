@@ -20,7 +20,7 @@ describe("imported data is sanitized", () => {
     expect(trip.startDate).toBe("");
     expect(trip.cities).toEqual([]);
     expect(trip.budget.capPerTicketUsd).toBe(0);
-    expect(Object.keys(d)).toEqual(["version", "travelers", "trips"]);
+    expect(Object.keys(d)).toEqual(["version", "travelers", "trips", "shared"]);
   });
 
   it("escapes HTML when rendering", () => {
@@ -28,7 +28,7 @@ describe("imported data is sanitized", () => {
   });
 
   it("handles garbage input", () => {
-    expect(appData(null)).toEqual({ version: 1, travelers: [], trips: [] });
-    expect(appData("x")).toEqual({ version: 1, travelers: [], trips: [] });
+    expect(appData(null)).toEqual({ version: 1, travelers: [], trips: [], shared: [] });
+    expect(appData("x")).toEqual({ version: 1, travelers: [], trips: [], shared: [] });
   });
 });

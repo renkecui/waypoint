@@ -15,6 +15,13 @@ test("applies deletions, but not over an edit", () => {
   expect(titles(make({ a: "A", b: "B" }), make({ b: "B" }), make({ a: "A" }))).toEqual({});
   expect(titles(make({ a: "A", b: "B" }), make({ b: "B2" }), make({ a: "A2" }))).toEqual({ a: "A2", b: "B2" });
 });
+test("an edit elsewhere doesn't turn sharing off", () => {
+  const id = "a".repeat(40);
+  const on = make({ a: "A" });
+  on.trips[0]!.shareId = id;
+  expect(merge(make({ a: "A" }), make({ a: "A2" }), on).trips[0]).toMatchObject({ title: "A2", shareId: id });
+  expect(merge(on, { ...on, trips: [{ ...on.trips[0]!, title: "A2" }] }, make({ a: "A" })).trips[0]!.shareId).toBeUndefined();
+});
 test("a device that never synced can't drop the account's trips", () => {
   expect(titles(make({}), make({ m: "M" }), make({ a: "A" }))).toEqual({ m: "M", a: "A" });
 });

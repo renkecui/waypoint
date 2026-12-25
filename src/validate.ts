@@ -29,6 +29,8 @@ const account = (a: Record<string, unknown>): LoyaltyAccount => ({
   updated: date(a.updated),
 });
 
+export const isShareId = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{40}$/.test(v);
+
 export const traveler = (t: Record<string, unknown>): Traveler => ({
   id: id(t.id),
   name: str(t.name, 60) || "Traveler",
@@ -95,10 +97,12 @@ export const trip = (t: Record<string, unknown>): Trip => {
     todos: arr(t.todos, (x) => ({ id: id(x.id), text: str(x.text, 300), done: x.done === true }), 300),
     notes: str(t.notes, 5000),
     created: date(t.created) || new Date().toISOString().slice(0, 10),
+    shareId: isShareId(t.shareId) ? t.shareId : undefined,
   };
 };
 
 export function appData(raw: unknown): AppData {
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
-  return { version: 1, travelers: arr(r.travelers, traveler, 100), trips: arr(r.trips, trip, 200) };
+  return { version: 1, travelers: arr(r.travelers, traveler, 100), trips: arr(r.trips, trip, 200),
+    shared: arr(r.shared, (x) => ({ id: str(x.id, 40), title: str(x.title, 80) || "Shared trip" }), 100).filter((x) => isShareId(x.id)) };
 }

@@ -14,7 +14,7 @@ export async function sha256(s: string): Promise<string> {
 
 export async function startGoogle() {
   const state = random(), nonce = random();
-  sessionStorage.setItem(PENDING, JSON.stringify({ state, nonce }));
+  sessionStorage.setItem(PENDING, JSON.stringify({ state, nonce, to: location.hash }));
   location.assign("https://accounts.google.com/o/oauth2/v2/auth?" + new URLSearchParams({
     client_id: GOOGLE_CLIENT_ID,
     redirect_uri: location.origin + location.pathname.replace(/index\.html$/, ""),
@@ -50,9 +50,12 @@ export async function readReturn(hash: string, pending: string | null): Promise<
 
 /** Takes Google's answer out of the address, so the token doesn't stay in the history. */
 export async function finishGoogle(): Promise<GoogleReturn | null> {
-  const r = await readReturn(location.hash, sessionStorage.getItem(PENDING));
+  const pending = sessionStorage.getItem(PENDING);
+  const r = await readReturn(location.hash, pending);
   if (!r) return null;
+  // Someone who came from a share link goes back to that trip.
+  const to = pending?.match(/"to":"(#\/shared\/[0-9a-f]{40})/)?.[1] ?? "#/trips";
   sessionStorage.removeItem(PENDING);
-  history.replaceState(null, "", location.pathname + "#/trips");
+  history.replaceState(null, "", location.pathname + to);
   return r;
 }

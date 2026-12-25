@@ -17,6 +17,9 @@ The site is public, but trips are not:
 
 - Each account's data is one Firestore document. `firestore.rules` lets only that account
   read or change it. The owner of the Firebase project can still see stored data.
+- **Sharing:** a trip's link opens a view-only copy (`shares/{id}`, a random 160-bit id) for
+  anyone who has it and logs in. It leaves out points, member numbers and profile notes, is
+  updated with every save, and stops working when sharing is turned off.
 - Log in with Google or an email and password. Google login uses Google's own page and a
   one-time check that the answer belongs to the login this tab started.
 - Email login goes straight to Firebase. The password isn't kept. Each device stays logged in
@@ -64,6 +67,7 @@ Pushing to `main` runs `.github/workflows/deploy.yml`, which tests, builds and p
 | `src/main.ts` | Router and event handling |
 | `src/store.ts` | Data, login state, sync, backups |
 | `src/cloud.ts` | Firebase login and storage calls |
+| `src/share.ts` | Share links and what a shared copy contains |
 | `src/merge.ts` | Combines edits from two devices |
 | `firestore.rules` | Who can read and write what |
 | `src/crypto.ts` | Opens older encrypted data and backups |

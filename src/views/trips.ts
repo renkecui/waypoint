@@ -4,6 +4,7 @@ import type { AppData, FlightOption, Traveler, Trip, TripCity } from "../model";
 import { addDays, cityColor, coverArt, days, esc, fmtDate, fmtK, fmtNum, fmtRange, seedOf, uid, weekdays, today } from "../ui";
 import { landmarkArt, landmarkFor } from "../landmarks";
 import { routeMap } from "../map";
+import { shareLink } from "../share";
 import { trip as cleanTrip } from "../validate";
 import { avatar } from "./travelers";
 
@@ -45,6 +46,7 @@ export function tripsList(d: AppData): string {
       <a class="trip-card add" href="#/trips/new"><span class="plus">+</span><h2>New trip</h2><p class="muted">Cities, dates and who's going</p></a>
       ${d.trips.length === 0 ? `<div class="trip-card add"><h2>Just looking?</h2><p class="muted">Load a sample trip with two made-up travelers.</p><button class="btn ghost" data-action="load-sample">Load sample trip</button></div>` : ""}
     </div>
+    ${d.shared.length ? `<h2 class="sec">Shared with you</h2><ul class="shared-list">${d.shared.map((x) => `<li class="card"><a href="#/shared/${esc(x.id)}">${esc(x.title)}</a><button class="icon" data-action="forget-share" data-id="${esc(x.id)}" aria-label="Remove ${esc(x.title)} from this list">✕</button></li>`).join("")}</ul>` : ""}
   </section>`;
 }
 
@@ -163,14 +165,16 @@ export function readTripForm(form: HTMLFormElement, existing?: Trip): Trip {
 
 /* ---------- detail ---------- */
 
-export function tripPage(d: AppData, t: Trip, tab: TripTab): string {
+/** `viewing` is the share id when this is someone else's trip: same pages, nothing to change. */
+export function tripPage(d: AppData, t: Trip, tab: TripTab, viewing?: string): string {
+  const ro = !!viewing, base = ro ? `#/shared/${viewing}` : `#/trips/${esc(t.id)}`;
   const people = byId(d);
   const nights = t.cities.reduce((n, c) => n + c.nights, 0);
   const locals = t.cities.map((c) => c.local ?? c.name);
   return `<section class="trip-hero">
     <div class="hero-art">${coverArt(t.cities.map((_, i) => cityColor(i)), seedOf(t.id) + 4)}</div>
     <div class="hero-in">
-      <div class="hero-top"><a href="#/trips" class="back">← Trips</a><span>${esc(when(t))}${t.flexibleDates ? " · flexible" : ""}</span><a class="back" href="#/trips/${esc(t.id)}/edit">Edit</a></div>
+      <div class="hero-top"><a href="#/trips" class="back">← Trips</a><span>${esc(when(t))}${t.flexibleDates ? " · flexible" : ""}</span>${ro ? `<span class="chip">View only</span>` : `<span class="hero-acts"><button class="back" data-action="share">${t.shareId ? "Shared" : "Share"}</button><a class="back" href="${base}/edit">Edit</a></span>`}</div>
       <h1 class="poster">${esc(t.title)}</h1>
       <p class="hero-tag">${esc(t.cities.map((c) => c.name).join(" → ") || "No cities yet")}</p>
       <div class="hero-meta">
@@ -183,10 +187,10 @@ export function tripPage(d: AppData, t: Trip, tab: TripTab): string {
     </div>
   </section>
   <nav class="subtabs" aria-label="Trip sections"><div class="wrap">
-    ${TRIP_TABS.map(([k, label]) => `<a href="#/trips/${esc(t.id)}/${k}" class="${k === tab ? "on" : ""}" ${k === tab ? 'aria-current="page"' : ""}>${label}</a>`).join("")}
+    ${TRIP_TABS.map(([k, label]) => `<a href="${base}/${k}" class="${k === tab ? "on" : ""}" ${k === tab ? 'aria-current="page"' : ""}>${label}</a>`).join("")}
   </div></nav>
   <section class="wrap tab-body">${
-    tab === "overview" ? overview(t) : tab === "travelers" ? travelersTab(d, t) : tab === "flights" ? flightsTab(d, t) : tab === "checklist" ? checklist(t) : notesTab(t)
+    tab === "overview" ? overview(t, ro) : tab === "travelers" ? travelersTab(d, t, ro) : tab === "flights" ? flightsTab(d, t, ro) : tab === "checklist" ? checklist(t, ro) : notesTab(t, ro)
   }</section>`;
 }
 
@@ -200,9 +204,9 @@ export function cityStays(t: Trip): { c: TripCity; a: string; b: string }[] {
   });
 }
 
-function overview(t: Trip): string {
+function overview(t: Trip, ro: boolean): string {
   const stays = cityStays(t);
-  if (!t.cities.length) return `<div class="empty card"><h2>No cities yet</h2><a class="btn" href="#/trips/${esc(t.id)}/edit">Add destinations</a></div>`;
+  if (!t.cities.length) return `<div class="empty card"><h2>No cities yet</h2>${ro ? "" : `<a class="btn" href="#/trips/${esc(t.id)}/edit">Add destinations</a>`}</div>`;
   return `<div class="ov">
     <div class="card"><p class="kicker">Route</p>${routeMap(t)}</div>
     <div class="card">
@@ -225,9 +229,9 @@ function overview(t: Trip): string {
     .join("")}</div>`;
 }
 
-function travelersTab(d: AppData, t: Trip): string {
+function travelersTab(d: AppData, t: Trip, ro: boolean): string {
   const people = byId(d);
-  if (!t.travelers.length) return `<div class="empty card"><h2>No one is going yet</h2><a class="btn" href="#/trips/${esc(t.id)}/edit">Add travelers</a></div>`;
+  if (!t.travelers.length) return `<div class="empty card"><h2>No one is going yet</h2>${ro ? "" : `<a class="btn" href="#/trips/${esc(t.id)}/edit">Add travelers</a>`}</div>`;
   const first = t.cities[0]?.name ?? "?", last = t.cities[t.cities.length - 1]?.name ?? "?";
   const pto = t.startDate && t.endDate ? weekdays(t.startDate, t.endDate) : 0;
   return `<div class="people">${t.travelers
@@ -236,10 +240,10 @@ function travelersTab(d: AppData, t: Trip): string {
       if (!p) return "";
       const pts = p.accounts.reduce((n, a) => n + a.balance, 0);
       return `<article class="card tt">
-        <div class="tt-h">${avatar(p, "s-lg")}<div><h3>${esc(p.name)}</h3><a class="link sm" href="#/travelers/${esc(p.id)}">Profile →</a></div></div>
+        <div class="tt-h">${avatar(p, "s-lg")}<div><h3>${esc(p.name)}</h3>${ro ? "" : `<a class="link sm" href="#/travelers/${esc(p.id)}">Profile →</a>`}</div></div>
         <div class="legs"><span class="ap">${esc(x.departFrom || "?")}</span><i></i><span>${esc(first)}</span><i class="dots"></i><span>${esc(last)}</span><i></i><span class="ap">${esc(x.returnTo || "?")}</span></div>
         ${pto ? `<div class="row"><span>Weekdays in the trip</span><strong>${pto}${p.ptoCapDays ? ` of ${p.ptoCapDays} cap` : ""}</strong></div>` : ""}
-        <div class="row"><span>Points & miles</span><strong>${pts ? fmtNum(pts) : "—"}</strong></div>
+        ${ro ? "" : `<div class="row"><span>Points & miles</span><strong>${pts ? fmtNum(pts) : "—"}</strong></div>`}
         ${p.accounts.map((a) => `<div class="row sub"><span>${esc(programById(a.programId)?.name ?? a.customName ?? "Other")}</span><span>${fmtK(a.balance)}</span></div>`).join("")}
       </article>`;
     })
@@ -274,9 +278,9 @@ function ticket(t: Trip, o: FlightOption, title: string): string {
   </article>`;
 }
 
-export function flightsTab(d: AppData, t: Trip): string {
+export function flightsTab(d: AppData, t: Trip, ro = false): string {
   const groups = groupsFor(d, t);
-  if (!groups.length) return `<div class="empty card"><h2>Add travelers first</h2><p class="muted">Flights are grouped by traveler and direction.</p><a class="btn" href="#/trips/${esc(t.id)}/edit">Edit trip</a></div>`;
+  if (!groups.length) return ro ? `<div class="empty card"><h2>No flights yet</h2></div>` : `<div class="empty card"><h2>Add travelers first</h2><p class="muted">Flights are grouped by traveler and direction.</p><a class="btn" href="#/trips/${esc(t.id)}/edit">Edit trip</a></div>`;
   const max = Math.max(t.budget.capPerTicketUsd, ...t.flights.map((f) => f.priceUsd)) * 1.05 || 1;
   const showAll = (k: string) => sessionStorage.getItem(`waypoint:showall:${t.id}:${k}`) === "1";
   const locked = groups
@@ -301,11 +305,11 @@ export function flightsTab(d: AppData, t: Trip): string {
             <div class="n">${esc(o.label)}<small>${esc(o.depart)}${o.arrive ? ` → ${esc(o.arrive)}` : ""}${bad ? " · breaks a rule" : ""}</small></div>
             <div class="t"><div class="f" style="width:${((o.priceUsd / max) * 100).toFixed(1)}%"></div><i class="tgt" style="left:${((t.budget.targetPerTicketUsd / max) * 100).toFixed(1)}%"></i><i class="cap" style="left:${((t.budget.capPerTicketUsd / max) * 100).toFixed(1)}%"></i></div>
             <div class="p">$${fmtNum(o.priceUsd)}</div>
-            <button class="lk${on ? " on" : ""}" data-action="lock" data-id="${esc(o.id)}" aria-pressed="${on}">${on ? "Unlock" : "Lock"}</button></div>`;
+            ${ro ? "" : `<button class="lk${on ? " on" : ""}" data-action="lock" data-id="${esc(o.id)}" aria-pressed="${on}">${on ? "Unlock" : "Lock"}</button>`}</div>`;
           })
           .join("");
-        return `<div class="card grp"><div class="row-h"><h3>${esc(g.title)}</h3><button class="link" data-action="add-flight" data-group="${esc(g.key)}">+ Add option</button></div>
-          ${opts.length ? `<div class="bars">${rows}</div>` : `<p class="muted small">No options yet. Add flights you've found.</p>`}
+        return `<div class="card grp"><div class="row-h"><h3>${esc(g.title)}</h3>${ro ? "" : `<button class="link" data-action="add-flight" data-group="${esc(g.key)}">+ Add option</button>`}</div>
+          ${opts.length ? `<div class="bars">${rows}</div>` : `<p class="muted small">No options yet.${ro ? "" : " Add flights you've found."}</p>`}
           ${lk && opts.length > 1 ? `<button class="link" data-action="show-all" data-group="${esc(g.key)}">${all ? "Hide other options" : `Show all options (${opts.length - 1})`}</button>` : ""}</div>`;
       })
       .join("")}</div>`;
@@ -334,7 +338,7 @@ export function flightForm(d: AppData, t: Trip, groupKey: string, f?: FlightOpti
   </form>`;
 }
 
-export function flightDetail(d: AppData, t: Trip, id: string): string {
+export function flightDetail(d: AppData, t: Trip, id: string, ro = false): string {
   const o = t.flights.find((f) => f.id === id);
   if (!o) return "";
   const g = groupsFor(d, t).find((x) => x.key === o.groupKey);
@@ -346,7 +350,7 @@ export function flightDetail(d: AppData, t: Trip, id: string): string {
       <div class="seg"><b>${esc(o.to || "?")}</b><span class="muted">Arrives</span><span class="tm">${esc(o.arrive || "—")}</span></div>
       <dl class="kv"><dt>Stops</dt><dd>${o.stops === 0 ? "Nonstop" : o.stops}</dd><dt>Price</dt><dd>$${fmtNum(o.priceUsd)}</dd>${o.points ? `<dt>Points</dt><dd>${fmtNum(o.points)}</dd>` : ""}${o.bookOn ? `<dt>Book on</dt><dd>${esc(o.bookOn)}</dd>` : ""}</dl>
       ${o.notes ? `<p class="pre small">${esc(o.notes)}</p>` : ""}
-      <div class="form-foot"><button class="btn ghost" data-action="edit-flight" data-id="${esc(id)}">Edit</button><button class="btn ${locked ? "ghost" : ""}" data-action="lock" data-id="${esc(id)}">${locked ? "Unlock" : "Lock in this flight"}</button></div>
+      ${ro ? "" : `<div class="form-foot"><button class="btn ghost" data-action="edit-flight" data-id="${esc(id)}">Edit</button><button class="btn ${locked ? "ghost" : ""}" data-action="lock" data-id="${esc(id)}">${locked ? "Unlock" : "Lock in this flight"}</button></div>`}
     </div>`;
 }
 
@@ -360,23 +364,37 @@ export function readFlightForm(form: HTMLFormElement): Omit<FlightOption, "id" |
   };
 }
 
-function checklist(t: Trip): string {
+function checklist(t: Trip, ro: boolean): string {
   const n = t.todos.filter((x) => x.done).length;
   return `<div class="card"><div class="row-h"><p class="kicker">Checklist</p><span class="chip">${n} / ${t.todos.length}</span></div>
     <div class="progress"><i style="width:${(n / Math.max(1, t.todos.length)) * 100}%"></i></div>
-    <ul class="todo">${t.todos.map((x) => `<li><label><input type="checkbox" data-action="todo" data-id="${esc(x.id)}" ${x.done ? "checked" : ""}><span>${esc(x.text)}</span></label><button class="icon" data-action="del-todo" data-id="${esc(x.id)}" aria-label="Delete item">✕</button></li>`).join("")}</ul>
-    <form id="todo-form" class="inline-form" autocomplete="off"><input name="text" maxlength="300" placeholder="Add a to-do" required><button class="btn" type="submit">Add</button></form></div>`;
+    <ul class="todo">${t.todos.map((x) => `<li><label><input type="checkbox" data-action="todo" data-id="${esc(x.id)}" ${x.done ? "checked" : ""} ${ro ? "disabled" : ""}><span>${esc(x.text)}</span></label>${ro ? "" : `<button class="icon" data-action="del-todo" data-id="${esc(x.id)}" aria-label="Delete item">✕</button>`}</li>`).join("")}</ul>
+    ${ro ? "" : `<form id="todo-form" class="inline-form" autocomplete="off"><input name="text" maxlength="300" placeholder="Add a to-do" required><button class="btn" type="submit">Add</button></form>`}</div>`;
 }
 
-function notesTab(t: Trip): string {
+function notesTab(t: Trip, ro: boolean): string {
   return `<div class="two">
     <div class="card"><p class="kicker">Rules</p><ol class="rules">
       <li>${t.startDate ? `Dates: ${esc(fmtRange(t.startDate, t.endDate))}${t.flexibleDates ? " (flexible)" : ""}` : `Length: ${tripDays(t)} days, dates not set`}</li>
       <li>Target $${t.budget.targetPerTicketUsd} per one-way ticket, hard cap $${t.budget.capPerTicketUsd}.</li>
       <li>At most ${t.budget.maxConnections} connection${t.budget.maxConnections === 1 ? "" : "s"} each way.</li>
-    </ol><a class="link" href="#/trips/${esc(t.id)}/edit">Edit rules →</a></div>
-    <form class="card" id="notes-form"><p class="kicker">Notes</p><textarea name="notes" rows="10" maxlength="5000">${esc(t.notes)}</textarea><button class="btn" type="submit">Save notes</button></form>
+    </ol>${ro ? "" : `<a class="link" href="#/trips/${esc(t.id)}/edit">Edit rules →</a>`}</div>
+    ${ro ? `<div class="card"><p class="kicker">Notes</p><p class="pre">${esc(t.notes) || "No notes yet."}</p></div>` : `<form class="card" id="notes-form"><p class="kicker">Notes</p><textarea name="notes" rows="10" maxlength="5000">${esc(t.notes)}</textarea><button class="btn" type="submit">Save notes</button></form>`}
   </div>`;
+}
+
+export function shareDialog(t: Trip, saved: boolean): string {
+  const link = t.shareId ? shareLink(t.shareId) : "";
+  return `<div class="fd-h"><p class="kicker">Share</p><h3>${esc(t.title)}</h3><button class="x" data-action="close" aria-label="Close">✕</button></div>
+    <div class="fd-b form">
+      <p class="small">Anyone who has the link and logs in can view this trip, including its flights, checklist and notes. They can't change it, and they don't see points balances. Your later changes show up for them too.</p>
+      ${
+        link
+          ? `${saved ? "" : `<p class="err">Not saved yet. The link works once you're back online.</p>`}<label><span>Link</span><input id="share-link" readonly value="${esc(link)}"></label>
+      <div class="form-foot"><button class="btn danger" data-action="share-off">Stop sharing</button><button class="btn" data-action="share-copy">${"share" in navigator ? "Send link" : "Copy link"}</button></div>`
+          : `<div class="form-foot"><span></span><button class="btn" data-action="share-on">Create link</button></div>`
+      }
+    </div>`;
 }
 
 export type { Traveler };

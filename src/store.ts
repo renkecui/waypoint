@@ -2,6 +2,7 @@ import * as cloud from "./cloud";
 import { deriveKey, isSealed, open, unb64 } from "./crypto";
 import { merge } from "./merge";
 import { emptyData, type AppData } from "./model";
+import { readShared, shareChanges } from "./share";
 import { appData } from "./validate";
 
 const SESSION = "waypoint:session";
@@ -102,7 +103,7 @@ class Store {
   }
 
   async deleteAccount() {
-    await cloud.deleteAccount(this.user!);
+    await cloud.deleteAccount(this.user!, shareChanges(this.base, emptyData()));
     this.logOut();
   }
 
@@ -159,7 +160,7 @@ class Store {
         this.setStatus("saving");
         const rev = this.rev, json = JSON.stringify(this.data);
         try {
-          const version = await cloud.write(who, json, this.version);
+          const version = await cloud.write(who, json, this.version, shareChanges(this.base, this.data));
           if (gone()) return;
           this.version = version;
           this.base = appData(JSON.parse(json));
@@ -194,6 +195,13 @@ class Store {
     this.version = r?.version ?? null;
   }
 
+  /** The trip behind a share link, or null when the link is off. */
+  async openShare(id: string): Promise<AppData | null> {
+    const json = await cloud.readShare(this.user!, id);
+    const d = json ? readShared(json) : null;
+    return d?.trips.length ? d : null;
+  }
+
   /* ---------- backups and older data ---------- */
 
   exportText = () => JSON.stringify(this.data);
@@ -216,7 +224,7 @@ class Store {
     await this.update((d) => {
       const fresh = <T extends { id: string }>(have: T[], more: T[]) => more.filter((x) => !have.some((h) => h.id === x.id));
       d.travelers.push(...fresh(d.travelers, from.travelers));
-      d.trips.push(...fresh(d.trips, from.trips));
+      d.trips.push(...fresh(d.trips, from.trips).map((t) => ({ ...t, shareId: undefined }))); // the link stays with whoever made it
     });
     return this.data.trips.length - before;
   }

@@ -4,12 +4,13 @@ const G = `<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M
 
 export type LoginMode = "login" | "create" | "reset";
 
-export function loginPage(mode: LoginMode, message = "", email = ""): string {
+export function loginPage(mode: LoginMode, message = "", email = "", shared = false): string {
   const title = { login: "Log in", create: "Create account", reset: "Reset password" }[mode];
   const link = (m: LoginMode, text: string) => `<button type="button" class="linkish" data-action="login-mode" data-mode-to="${m}">${text}</button>`;
   return `<section class="page narrow center">
     <div class="card lock-card">
       <h1 class="display sm">${title}</h1>
+      ${shared ? `<p class="muted">Someone shared a trip with you. Log in or create an account to see it.</p>` : ""}
       ${mode === "reset" ? "" : `<button type="button" class="btn google" data-action="google">${G}Continue with Google</button><p class="or"><span>or</span></p>`}
       <form id="login-form" class="form" data-login="${mode}">
         <label><span>Email</span><input type="email" name="email" required autocomplete="username" autocapitalize="none" value="${esc(email)}"></label>
@@ -40,7 +41,7 @@ export function accountPage(email: string, status: string, counts: { travelers: 
     </div>
     <div class="card">
       <details><summary>Privacy</summary><ul class="dots">
-        <li>Trips are stored in a Google Firebase database. Other accounts can't read them, but whoever runs this site can.</li>
+        <li>Trips are stored in a Google Firebase database. Other accounts can't read them unless you share a trip's link, but whoever runs this site can.</li>
         <li>Google or Firebase checks your login. Waypoint doesn't keep your password, and with Google login it only gets your name, email and photo.</li>
         <li>This browser keeps a copy until you log out. No analytics, ads or third-party scripts.</li>
         <li>Never enter airline, hotel or bank passwords here.</li>
