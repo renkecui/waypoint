@@ -70,6 +70,7 @@ const flight = (f: Record<string, unknown>): FlightOption => ({
   points: optNum(f.points, 0, 1e8),
   bookOn: str(f.bookOn, 100),
   notes: str(f.notes, 1000),
+  booked: f.booked === true || undefined,
 });
 
 export const trip = (t: Record<string, unknown>): Trip => {

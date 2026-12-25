@@ -9,6 +9,7 @@ with accounts and storage on Firebase's free plan.
   where each traveler departs from and returns to.
 - **Flights:** add the options you find per traveler and direction, compare them against a
   target price, hard cap and connection limit, and lock in a pick.
+  Add other flights too, such as between cities, and tick each one off once it's booked.
 - **Checklist and notes** per trip.
 
 ## Privacy and security

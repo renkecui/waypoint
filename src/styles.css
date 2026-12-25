@@ -7,6 +7,7 @@
   --ink-soft: #5f6b75;
   --terra: #c8553d;
   --sage: #4f7a5a;
+  --go: #2f7d4f;
   --sand: #d6c3a1;
   --line: #dccfba;
   --radius: 20px;
@@ -157,7 +158,7 @@ code { font-size: .9em; background: var(--paper-2); padding: 1px 6px; border-rad
 .lg.on { background: var(--terra); }
 .groups { display: grid; gap: 18px; }
 .grp h3 { font: 600 22px var(--serif); margin-bottom: 12px; }
-.br { display: grid; grid-template-columns: minmax(0, 210px) minmax(0, 1fr) 64px 72px; gap: 12px; align-items: center; font-size: 14px; padding: 7px 8px; margin: 0 -8px; border-radius: 12px; cursor: pointer; }
+.br { display: grid; grid-template-columns: minmax(0, 210px) minmax(0, 1fr) 64px 72px 72px; gap: 12px; align-items: center; font-size: 14px; padding: 7px 8px; margin: 0 -8px; border-radius: 12px; cursor: pointer; }
 .br:hover { background: var(--paper); }
 .br .n small { display: block; color: var(--ink-soft); font-size: 12px; }
 .br.on .n { font-weight: 700; }
@@ -171,7 +172,41 @@ code { font-size: .9em; background: var(--paper-2); padding: 1px 6px; border-rad
 .lk { border: 1px solid var(--line); background: var(--card); color: var(--ink); font: 600 12px var(--sans); padding: 7px 0; border-radius: 999px; cursor: pointer; }
 .lk:hover { border-color: var(--terra); color: var(--terra); }
 .lk.on { background: var(--ink); border-color: var(--ink); color: var(--card); }
-@media (max-width: 600px) { .br { grid-template-columns: minmax(0, 1fr) 56px 66px; } .br .t { display: none; } }
+.ed { display: inline-flex; align-items: center; justify-content: center; gap: 5px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font: 600 12px var(--sans); padding: 7px 0; border-radius: 999px; cursor: pointer; }
+.ed:hover { border-color: var(--terra); color: var(--terra); }
+.ed svg { width: 13px; height: 13px; }
+.bk { text-align: center; font-size: 12px; font-weight: 700; color: var(--go); }
+@media (max-width: 600px) {
+  .br { grid-template-columns: minmax(0, 1fr) 72px 72px; row-gap: 8px; padding: 10px 8px; }
+  .br .t { display: none; }
+  .br .n { grid-column: 1 / 3; }
+  .br > .ed { grid-column: 2; grid-row: 2; }
+  .br > .lk, .br > .bk { grid-column: 3; grid-row: 2; }
+  .br > .bk { align-self: center; }
+  .lk, .ed { min-height: 36px; }
+}
+
+/* Airplane checkboxes: an outline at the gate, green and climbing once booked */
+.plane { position: relative; display: inline-grid; place-items: center; width: 42px; height: 42px; flex: none; border-radius: 50%; border: 2px dashed var(--sand); background: var(--paper); transition: background .2s, border-color .2s; }
+.plane input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.plane input:disabled { cursor: default; }
+.plane svg { width: 24px; height: 24px; fill: transparent; stroke: #a8977a; stroke-width: 1.5; stroke-linejoin: round; transform: rotate(90deg); transition: transform .3s; pointer-events: none; }
+.plane:has(:checked) { background: #dcebdd; border: 2px solid var(--go); }
+.plane :checked + svg { fill: var(--go); stroke: var(--go); transform: rotate(45deg); }
+.plane:has(:focus-visible) { outline: 3px solid var(--terra); outline-offset: 2px; }
+.fcheck { margin-bottom: 22px; }
+.fcheck h3 { font: 600 22px var(--serif); }
+.fcheck ul { list-style: none; margin: 10px 0 0; padding: 0; }
+.fcheck li + li { border-top: 1px solid var(--line); }
+.fcheck label { display: flex; align-items: center; gap: 14px; padding: 10px 0; cursor: pointer; }
+.fcheck label > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.fcheck b, .fcheck small { display: block; }
+.fcheck small { color: var(--ink-soft); font-size: 13px; }
+.fcheck .off { cursor: default; }
+.fcheck .off b { color: var(--ink-soft); }
+.plane-l, .form label.plane-l { display: flex; align-items: center; gap: 12px; width: fit-content; font-size: 15px; font-weight: 700; color: var(--ink); cursor: pointer; }
+.lk-b.ok { background: var(--go); }
+button.more { border: 0; background: none; padding: 0; margin-left: 18px; font-family: var(--sans); cursor: pointer; }
 
 /* Dialog */
 dialog#fd { border: 0; border-radius: 24px; padding: 0; width: min(560px, calc(100vw - 24px)); background: var(--card); color: var(--ink); box-shadow: 0 40px 80px -30px rgba(20, 30, 40, .6); }
@@ -315,6 +350,7 @@ dialog#dlg { border: 0; border-radius: 24px; padding: 0; width: min(600px, calc(
 dialog#dlg::backdrop { background: rgba(30, 50, 70, .5); backdrop-filter: blur(2px); }
 .dlg-form { margin: 0; gap: 0; }
 .dlg-form .fd-b { display: grid; gap: 14px; }
+.dlg-form .grid2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
 /* trips */
 .trip-card.add { text-decoration: none; }

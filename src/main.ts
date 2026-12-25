@@ -1,6 +1,7 @@
 import "./styles.css";
 import { CloudError, sendReset } from "./cloud";
 import { configured } from "./config";
+import { removeFlight, replaces, saveFlight, setBooked, toggleLock } from "./flights";
 import { finishGoogle, startGoogle } from "./google";
 import { sampleData } from "./data/sample";
 import { admit, memberName, newPerson, newShareId, shareCode, shareLink, sharePath } from "./share";
@@ -8,7 +9,7 @@ import { store } from "./store";
 import { download, $, uid } from "./ui";
 import { accountPage, loginPage, STATUS, type LoginMode } from "./views/account";
 import { accountRowHtml, readTravelerForm, travelerForm, travelerProfile, travelersList } from "./views/travelers";
-import type { AppData, Member, Trip } from "./model";
+import type { AppData, FlightOption, Member, Trip } from "./model";
 import { isShareId } from "./validate";
 import { cityRowHtml, flightDetail, flightForm, invitePage, memberList, readFlightForm, readTripForm, requestDialog, requestList, shareDialog, travelerRowHtml, TRIP_TABS, tripForm, tripPage, tripsList, type Standing, type TripTab } from "./views/trips";
 
@@ -290,14 +291,9 @@ document.addEventListener("submit", async (e) => {
     case "flight-form": {
       const t = tripOf(form.dataset.trip);
       if (!t) return;
-      const values = readFlightForm(form);
-      const fid = form.dataset.id || uid();
-      await store.update((data) => {
-        const trip = data.trips.find((x) => x.id === t.id)!;
-        const i = trip.flights.findIndex((f) => f.id === fid);
-        const f = { ...values, id: fid, groupKey: form.dataset.group! };
-        i >= 0 ? (trip.flights[i] = f) : trip.flights.push(f);
-      });
+      const f = { ...readFlightForm(form), id: form.dataset.id || uid() };
+      if (f.booked && !maySwitch(t, f)) return;
+      await store.update((data) => saveFlight(data.trips.find((x) => x.id === t.id)!, f));
       dlg.close();
       return rerender();
     }
@@ -318,6 +314,12 @@ document.addEventListener("submit", async (e) => {
     }
   }
 });
+
+/** Asks first when picking `f` would untick a flight already booked for the same leg. */
+function maySwitch(t: Trip, f: Pick<FlightOption, "id" | "groupKey">): boolean {
+  const old = replaces(t, f);
+  return !old || confirm(`${old.label} is marked as booked. Switch to this flight instead?`);
+}
 
 /* ---------- clicks ---------- */
 
@@ -371,29 +373,23 @@ document.addEventListener("click", async (e) => {
       return go("#/trips");
     }
     case "add-flight":
-      return t && openDialog(flightForm(d(), t, el.dataset.group!));
+      return t && openDialog(flightForm(d(), t, el.dataset.group));
     case "edit-flight": {
       const f = t?.flights.find((x) => x.id === el.dataset.id);
       return t && f && openDialog(flightForm(d(), t, f.groupKey, f));
     }
     case "delete-flight": {
-      if (!t || !confirm("Delete this flight option?")) return;
-      await store.update((data) => {
-        const trip = data.trips.find((x) => x.id === t.id)!;
-        trip.flights = trip.flights.filter((f) => f.id !== el.dataset.id);
-        for (const k of Object.keys(trip.locks)) if (trip.locks[k] === el.dataset.id) trip.locks[k] = null;
-      });
+      const fid = el.dataset.id!;
+      if (!t || !confirm("Delete this flight?")) return;
+      await store.update((data) => removeFlight(data.trips.find((x) => x.id === t.id)!, fid));
       dlg.close();
       return rerender();
     }
     case "lock": {
       e.stopPropagation();
       const f = t?.flights.find((x) => x.id === el.dataset.id);
-      if (!t || !f) return;
-      await store.update((data) => {
-        const trip = data.trips.find((x) => x.id === t.id)!;
-        trip.locks[f.groupKey] = trip.locks[f.groupKey] === f.id ? null : f.id;
-      });
+      if (!t || !f || !maySwitch(t, f)) return;
+      await store.update((data) => toggleLock(data.trips.find((x) => x.id === t.id)!, f.id));
       sessionStorage.removeItem(`waypoint:showall:${t.id}:${f.groupKey}`);
       if (dlg.open) dlg.close();
       return rerender();
@@ -542,6 +538,22 @@ document.addEventListener("change", async (e) => {
       if (x) x.done = el.checked;
     });
     return rerender();
+  }
+  if (el.dataset.action === "booked") {
+    const t = tripOf(id), f = t?.flights.find((x) => x.id === el.dataset.id), on = el.checked;
+    if (!t || !f) return;
+    if (on && !maySwitch(t, f)) return void (el.checked = false);
+    await store.update((data) => setBooked(data.trips.find((x) => x.id === t.id)!, f.id, on));
+    rerender();
+    if (el.dataset.where === "detail") openDialog(flightDetail(d(), tripOf(t.id)!, f.id));
+    return [...document.querySelectorAll<HTMLElement>(`[data-action="booked"][data-where="${el.dataset.where}"]`)].find((x) => x.dataset.id === f.id)?.focus();
+  }
+  if (el.dataset.action === "pick-leg") {
+    const form = el.closest("form")!, to = (el as unknown as HTMLSelectElement).selectedOptions[0]!.dataset;
+    if (form.dataset.id) return; // an existing flight keeps its airports
+    $<HTMLInputElement>('[name="from"]', form).value = to.from ?? "";
+    $<HTMLInputElement>('[name="to"]', form).value = to.to ?? "";
+    return;
   }
   if (el.dataset.action === "member-as") {
     // Before accepting it's just a choice; the Accept button uses it.

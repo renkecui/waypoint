@@ -38,7 +38,7 @@ export interface TripTraveler {
 
 export interface FlightOption {
   id: string;
-  groupKey: string; // e.g. "out:<travelerId>" or "home"
+  groupKey: string; // "out:<travelerId>", "ret:<travelerId>" or "other"
   label: string;
   from: string;
   to: string;
@@ -49,6 +49,7 @@ export interface FlightOption {
   points?: number;
   bookOn: string;
   notes: string;
+  booked?: boolean;
 }
 
 export interface Trip {
