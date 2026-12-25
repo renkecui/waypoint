@@ -3,7 +3,8 @@ import { calendarFile } from "./calendar";
 import { startChat } from "./chat";
 import { CloudError, sendReset } from "./cloud";
 import { configured } from "./config";
-import { kindOf, removeFlight, replaces, saveFlight, setBooked, toggleLock } from "./flights";
+import { kindOf } from "./flights";
+import { bookRide, companions, lockedWith, lockRide, removeRide, saveRide, type Way } from "./together";
 import { saveHotel } from "./hotels";
 import { finishGoogle, startGoogle } from "./google";
 import { sampleData } from "./data/sample";
@@ -16,9 +17,9 @@ import { cityPage, importForm, placeForm, readPlaceForm, readReview, reviewForm,
 import { connectDialog } from "./views/calendar";
 import { hotelForm, readHotelForm } from "./views/hotels";
 import { accountRowHtml, readTravelerForm, travelerForm, travelerProfile, travelersList } from "./views/travelers";
-import type { AppData, FlightOption, Member, Trip } from "./model";
+import type { AppData, Member, Trip } from "./model";
 import { isShareId } from "./validate";
-import { cityRowHtml, flightDetail, flightForm, invitePage, memberList, readFlightForm, readTripForm, requestDialog, requestList, setKind, shareDialog, travelerRowHtml, TRIP_TABS, tripForm, tripPage, tripsList, type Standing, type TripTab } from "./views/trips";
+import { cityRowHtml, flightDetail, flightForm, invitePage, memberList, readFlightForm, readTripForm, requestDialog, requestList, setKind, setLeg, shareDialog, travelerRowHtml, TRIP_TABS, tripForm, tripPage, tripsList, type Standing, type TripTab } from "./views/trips";
 
 const app = $("#app");
 const dlg = $<HTMLDialogElement>("#dlg");
@@ -324,9 +325,10 @@ document.addEventListener("submit", async (e) => {
       const t = tripOf(form.dataset.trip);
       if (!t) return;
       if (!someoneChosen(form)) return;
-      const f = { ...readFlightForm(form), id: form.dataset.id || uid() };
-      if (f.booked && !maySwitch(t, f)) return;
-      await store.update((data) => saveFlight(data.trips.find((x) => x.id === t.id)!, f));
+      const f = readFlightForm(form), way = String(new FormData(form).get("way")) as Way, who = [...form.querySelectorAll<HTMLInputElement>('[name="who"]:checked')].map((x) => x.value);
+      const save = (trip: Trip) => saveRide(trip, form.dataset.id || undefined, f, way, who, uid);
+      if (!maySave(t, form.dataset.id, save)) return;
+      await store.update((data) => save(data.trips.find((x) => x.id === t.id)!));
       dlg.close();
       return rerender();
     }
@@ -444,10 +446,15 @@ function someoneChosen(form: HTMLFormElement): boolean {
   return false;
 }
 
-/** Asks first when picking `f` would untick a flight already booked for the same leg. */
-function maySwitch(t: Trip, f: Pick<FlightOption, "id" | "groupKey">): boolean {
-  const old = replaces(t, f);
-  return !old || confirm(`${old.label} is marked as booked. Switch to this one instead?`);
+/** Asks first when a change would untick or delete a booked flight other than by the Booked box itself. */
+function maySave(t: Trip, id: string | undefined, change: (trip: Trip) => void): boolean {
+  const next = structuredClone(t), f = t.flights.find((x) => x.id === id), own = f ? companions(t, f).map((x) => x.id) : [];
+  change(next);
+  const lost = t.flights.filter((x) => x.booked && !next.flights.some((y) => y.id === x.id && (y.booked || own.includes(y.id))));
+  return !lost.length || confirm(lost.map((x) => {
+    const name = d().travelers.find((p) => x.groupKey.endsWith(`:${p.id}`))?.name, what = `${x.label}${name ? ` for ${name}` : ""}`;
+    return own.includes(x.id) ? `${what} is marked as booked. Take them off it anyway?` : `${what} is marked as booked. Switch to this one instead?`;
+  }).join("\n"));
 }
 
 /* ---------- clicks ---------- */
@@ -508,9 +515,10 @@ document.addEventListener("click", async (e) => {
       return t && f && openDialog(flightForm(d(), t, f.groupKey, f));
     }
     case "delete-flight": {
-      const fid = el.dataset.id!;
-      if (!t || !confirm(`Delete this ${kindOf(t.flights.find((x) => x.id === fid))}?`)) return;
-      await store.update((data) => removeFlight(data.trips.find((x) => x.id === t.id)!, fid));
+      const f = t?.flights.find((x) => x.id === el.dataset.id);
+      if (!t || !f) return;
+      if (!confirm(`Delete this ${kindOf(f)}${companions(t, f).length > 1 ? " for everyone on it" : ""}?`)) return;
+      await store.update((data) => removeRide(data.trips.find((x) => x.id === t.id)!, f));
       dlg.close();
       return rerender();
     }
@@ -597,9 +605,10 @@ document.addEventListener("click", async (e) => {
     case "lock": {
       e.stopPropagation();
       const f = t?.flights.find((x) => x.id === el.dataset.id);
-      if (!t || !f || !maySwitch(t, f)) return;
-      await store.update((data) => toggleLock(data.trips.find((x) => x.id === t.id)!, f.id));
-      sessionStorage.removeItem(`waypoint:showall:${t.id}:${f.groupKey}`);
+      if (!t || !f || !maySave(t, f.id, (trip) => lockRide(trip, f))) return;
+      const keys = lockedWith(t, f).map((x) => x.groupKey);
+      await store.update((data) => lockRide(data.trips.find((x) => x.id === t.id)!, f));
+      for (const k of keys) sessionStorage.removeItem(`waypoint:showall:${t.id}:${k}`);
       if (dlg.open) dlg.close();
       return rerender();
     }
@@ -757,8 +766,8 @@ document.addEventListener("change", async (e) => {
   if (el.dataset.action === "booked") {
     const t = tripOf(id), f = t?.flights.find((x) => x.id === el.dataset.id), on = el.checked;
     if (!t || !f) return;
-    if (on && !maySwitch(t, f)) return void (el.checked = false);
-    await store.update((data) => setBooked(data.trips.find((x) => x.id === t.id)!, f.id, on));
+    if (on && !maySave(t, f.id, (trip) => bookRide(trip, f, on))) return void (el.checked = false);
+    await store.update((data) => bookRide(data.trips.find((x) => x.id === t.id)!, f, on));
     rerender();
     if (el.dataset.where === "detail") openDialog(flightDetail(d(), tripOf(t.id)!, f.id));
     return [...document.querySelectorAll<HTMLElement>(`[data-action="booked"][data-where="${el.dataset.where}"]`)].find((x) => x.dataset.id === f.id)?.focus();
@@ -788,13 +797,8 @@ document.addEventListener("change", async (e) => {
     out.setCustomValidity("");
   }
   if (el.dataset.action === "pick-kind") return setKind(el.closest("form")!, el.value === "train");
-  if (el.dataset.action === "pick-leg") {
-    const form = el.closest("form")!, to = (el as unknown as HTMLSelectElement).selectedOptions[0]!.dataset;
-    if (form.dataset.id || new FormData(form).get("kind") === "train") return; // an existing flight keeps its airports
-    $<HTMLInputElement>('[name="from"]', form).value = to.from ?? "";
-    $<HTMLInputElement>('[name="to"]', form).value = to.to ?? "";
-    return;
-  }
+  if (el.dataset.action === "pick-leg") return setLeg(el.closest("form")!);
+  if (el.name === "who" && el.closest("#flight-form")) return setLeg(el.closest("form")!, true);
   if (el.dataset.action === "member-as") {
     // Before accepting it's just a choice; the Accept button uses it.
     const share = el.dataset.share!, m = members.get(share)?.find((x) => x.uid === el.dataset.uid);

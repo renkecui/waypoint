@@ -3,6 +3,7 @@ import { programById } from "../data/programs";
 import { breaksRule, byDeparture, departure, isTrain, kindOf, legTime, OTHER, picked } from "../flights";
 import { rideText } from "../calendar";
 import { payers } from "../costs";
+import { companions, crewOf, joined, lockedWith, wayOf, whoOf, type RideForm, type Way } from "../together";
 import { cityStays } from "../hotels";
 import type { AppData, FlightOption, Member, SharedTrip, Traveler, Trip, TripCity } from "../model";
 import { addDays, cityColor, coverArt, days, esc, fmtDate, fmtK, fmtNum, fmtRange, seedOf, uid, weekdays, today } from "../ui";
@@ -14,7 +15,7 @@ import { cityCounts, placesOverview } from "./city";
 import { calendarTab } from "./calendar";
 import { costsTab } from "./costs";
 import { hotelsTab } from "./hotels";
-import { PLANE, TRAIN } from "./icons";
+import { PLANE, TOGETHER, TRAIN } from "./icons";
 import { avatar } from "./travelers";
 
 export const TRIP_TABS = [
@@ -282,11 +283,11 @@ export const groupsFor = (d: AppData, t: Trip) => {
   const legs = t.travelers.flatMap((x) => {
     const name = people.get(x.travelerId)?.name ?? "Traveler";
     return [
-      { key: `out:${x.travelerId}`, title: `${name} · ${x.departFrom || "?"} → ${first}`, from: x.departFrom, to: "" },
-      { key: `ret:${x.travelerId}`, title: `${name} · ${last} → ${x.returnTo || "?"}`, from: "", to: x.returnTo },
+      { key: `out:${x.travelerId}`, title: `${name} · ${x.departFrom || "?"} → ${first}`, route: `${x.departFrom || "?"} → ${first}` },
+      { key: `ret:${x.travelerId}`, title: `${name} · ${last} → ${x.returnTo || "?"}`, route: `${last} → ${x.returnTo || "?"}` },
     ];
   });
-  return [...legs, { key: OTHER, title: "Other flights and trains", from: "", to: "" }];
+  return [...legs, { key: OTHER, title: "Other flights and trains", route: "" }];
 };
 
 const stopsText = (o: FlightOption) => {
@@ -294,80 +295,119 @@ const stopsText = (o: FlightOption) => {
   return o.stops ? `${o.stops} stop${o.stops > 1 ? "s" : ""}` : "Nonstop";
 };
 
-function ticket(t: Trip, o: FlightOption, title: string, ro: boolean): string {
+const andList = (names: string[]) => (names.length < 3 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
+const namesOf = (d: AppData, ids: string[]) => andList(ids.map((id) => d.travelers.find((p) => p.id === id)?.name ?? "Traveler"));
+/** Who's on a ride, with a badge when they're on it together. */
+function crewLine(d: AppData, t: Trip, all: FlightOption[]): string {
+  const ids = crewOf(t, all), people = byId(d);
+  if (!ids.length) return "";
+  return `<span class="crew"><span class="stack-av">${ids.map((id) => avatar(people.get(id))).join("")}</span><span>${esc(namesOf(d, ids))}</span>${ids.length > 1 ? TOGETHER : ""}</span>`;
+}
+/** Tickets differ in price now and then. */
+const samePrice = (all: FlightOption[]) => all.every((x) => x.priceUsd === all[0]!.priceUsd);
+const totalOf = (t: Trip, all: FlightOption[]) => all.reduce((n, x) => n + x.priceUsd * Math.max(1, whoOf(t, x).length), 0);
+const pointsText = (t: Trip, all: FlightOption[], fmt: (n: number) => string) => {
+  const n = crewOf(t, all).length;
+  return n > 1 && all.every((x) => x.points === all[0]!.points) ? `${fmt(all[0]!.points ?? 0)} each` : fmt(all.reduce((s, x) => s + (x.points ?? 0), 0));
+};
+/** "Booked", or for whom when that's not everyone on it. */
+const bookedText = (d: AppData, t: Trip, all: FlightOption[]) => {
+  const done = all.filter((x) => x.booked);
+  return !done.length ? "" : done.length === all.length ? "Booked" : `Booked for ${namesOf(d, crewOf(t, done))} only`;
+};
+
+function ticket(d: AppData, t: Trip, all: FlightOption[], title: string, ro: boolean): string {
+  const o = all[0]!, n = crewOf(t, all).length, even = samePrice(all), paid = all.every((x) => x.booked), some = bookedText(d, t, all);
   const diff = o.priceUsd - t.budget.targetPerTicketUsd, w = rideText(t, o);
   return `<article class="tk" data-flight="${esc(o.id)}" tabindex="0" role="button" aria-label="Details: ${esc(o.label)}">
-    <div class="tk-main"><p class="kicker">${esc(title)} <span class="lk-b${o.booked ? " ok" : ""}">${o.booked ? "Booked" : "Locked"}</span></p>
+    <div class="tk-main"><p class="kicker">${esc(title)} <span class="lk-b${paid ? " ok" : ""}">${paid ? "Booked" : "Locked"}</span></p>
+      ${n > 1 ? crewLine(d, t, all) : ""}
       <div class="tk-route${isTrain(o) ? " rail" : ""}"><b>${esc(o.from || "?")}</b><i></i><b>${esc(o.to || "?")}</b></div>
       <div class="row"><span>Departs</span><strong>${esc(w.departs || "—")}</strong></div>
       <div class="row"><span>Arrives</span><strong>${esc(w.arrives || "—")}</strong></div>
       ${w.takes ? `<div class="row"><span>Travel time</span><strong>${w.takes}</strong></div>` : ""}
       <p class="tk-air">${esc(o.label)} · ${stopsText(o)}</p>
-      ${o.points ? `<div class="row"><span>Points</span><strong>${fmtK(o.points)}</strong></div>` : ""}
+      ${some && !paid ? `<div class="row"><span>${some}</span></div>` : ""}
+      ${all.some((x) => x.points) ? `<div class="row"><span>Points</span><strong>${pointsText(t, all, fmtK)}</strong></div>` : ""}
       ${o.bookOn ? `<div class="row"><span>Book on</span><strong>${esc(o.bookOn)}</strong></div>` : ""}
       <span class="more">Details →</span>${ro ? "" : `<button class="more" data-action="edit-flight" data-id="${esc(o.id)}">Edit</button>`}</div>
-    <div class="tk-stub"><small>one-way</small><b>$${fmtNum(o.priceUsd)}</b>${isTrain(o) || o.booked ? "<span></span>" : `<span class="vs ${diff <= 0 ? "ok" : "over"}">${diff >= 0 ? "+" : "−"}$${Math.abs(diff)} vs $${t.budget.targetPerTicketUsd}</span>`}</div>
+    <div class="tk-stub"><small>${n < 2 ? "one-way" : even ? "one-way, each" : `one-way, for ${n}`}</small><b>$${fmtNum(even ? o.priceUsd : totalOf(t, all))}</b>${n > 1 && even ? `<small>$${fmtNum(totalOf(t, all))} for ${n}</small>` : ""}${isTrain(o) || paid || !even ? "<span></span>" : `<span class="vs ${diff <= 0 ? "ok" : "over"}">${diff >= 0 ? "+" : "−"}$${Math.abs(diff)} vs $${t.budget.targetPerTicketUsd}</span>`}</div>
   </article>`;
 }
 
 /** A checkbox drawn as an airplane or a train that turns green. */
 const planeBox = (attrs: string, train = false) => `<span class="plane"><input type="checkbox" ${attrs}>${train ? TRAIN : PLANE}</span>`;
-const bookedBox = (o: FlightOption | undefined, ro: boolean, where: string) =>
-  planeBox(o ? `data-action="booked" data-id="${esc(o.id)}" data-where="${where}" ${o.booked ? "checked" : ""} ${ro ? "disabled" : ""}` : "disabled", isTrain(o));
+const bookedBox = (o: FlightOption | undefined, ro: boolean, where: string, on = !!o?.booked) =>
+  planeBox(o ? `data-action="booked" data-id="${esc(o.id)}" data-where="${where}" ${on ? "checked" : ""} ${ro ? "disabled" : ""}` : "disabled", isTrain(o));
 
-function flightChecklist(t: Trip, groups: ReturnType<typeof groupsFor>, ro: boolean): string {
-  const rows = groups.flatMap((g): { title: string; o?: FlightOption; at: number }[] =>
-    g.key === OTHER ? t.flights.filter((f) => f.groupKey === OTHER).map((o) => ({ title: o.from && o.to ? `${o.from} → ${o.to}` : g.title, o, at: departure(t, o) })) : [{ title: g.title, o: picked(t, g.key), at: legTime(t, g.key) }]).sort((a, b) => a.at - b.at);
-  const n = rows.filter((r) => r.o?.booked).length;
+type Group = { keys: string[]; title: string; at: number; all?: FlightOption[] };
+
+/** Everyone's legs, in date order. People on the same picked flight share one. */
+function legCards(d: AppData, t: Trip): Group[] {
+  const legs = groupsFor(d, t).filter((g) => g.key !== OTHER), done = new Set<string>(), out: Group[] = [];
+  for (const g of legs) {
+    if (done.has(g.key)) continue;
+    const o = picked(t, g.key), all = o && companions(t, o);
+    const keys = all && all.length > 1 ? legs.map((x) => x.key).filter((k) => all.some((x) => x.groupKey === k)) : [g.key];
+    keys.forEach((k) => done.add(k));
+    out.push({ keys, title: keys.length > 1 ? g.route : g.title, at: legTime(t, g.key), all });
+  }
+  return out;
+}
+
+function flightChecklist(d: AppData, t: Trip, legs: Group[], ro: boolean): string {
+  const others = joined(t, t.flights.filter((f) => f.groupKey === OTHER)).map((all): Group => ({ keys: [OTHER], title: all[0]!.from && all[0]!.to ? `${all[0]!.from} → ${all[0]!.to}` : "Other flights and trains", at: departure(t, all[0]!), all }));
+  const rows = [...legs, ...others].sort((a, b) => a.at - b.at), paid = (r: Group) => !!r.all?.every((x) => x.booked);
+  const n = rows.filter(paid).length;
   return `<div class="card fcheck"><div class="row-h"><h3>Flights and trains checklist</h3><span class="chip${n === rows.length ? " ok" : ""}">${n} / ${rows.length} booked</span></div>
-    <ul>${rows.map(({ title, o }) => `<li><label${o ? "" : ' class="off"'}>${bookedBox(o, ro, "list")}<span><b>${esc(title)}</b><small>${o ? esc([o.label, rideText(t, o).departs, rideText(t, o).takes].filter(Boolean).join(" · ")) : "Nothing locked in yet"}</small></span></label></li>`).join("")}</ul></div>`;
+    <ul>${rows.map((r) => {
+      const o = r.all?.[0], some = r.all && !paid(r) ? bookedText(d, t, r.all) : "";
+      return `<li><label${o ? "" : ' class="off"'}>${bookedBox(o, ro, "list", paid(r))}<span><b>${esc(r.title)}</b><small>${o ? esc([o.label, rideText(t, o).departs, rideText(t, o).takes, some].filter(Boolean).join(" · ")) : "Nothing locked in yet"}</small>${r.all && (r.keys.length > 1 || r.keys[0] === OTHER) ? crewLine(d, t, r.all) : ""}</span></label></li>`;
+    }).join("")}</ul></div>`;
 }
 
 export function flightsTab(d: AppData, t: Trip, ro = false): string {
-  const groups = groupsFor(d, t).filter((g) => g.key !== OTHER || t.flights.some((f) => f.groupKey === OTHER)).sort((a, b) => legTime(t, a.key) - legTime(t, b.key));
+  const legs = legCards(d, t), other = t.flights.filter((f) => f.groupKey === OTHER).sort(byDeparture(t));
+  const groups = [...legs, ...(other.length ? [{ keys: [OTHER], title: "Other flights and trains", at: legTime(t, OTHER) }] : [])].sort((a, b) => a.at - b.at) as Group[];
   const add = ro ? "" : `<button class="btn" data-action="add-flight">+ Add flight or train</button>`;
   if (!groups.length) return `<div class="empty card"><h2>No flights or trains yet</h2>${add}</div>`;
   const max = Math.max(t.budget.capPerTicketUsd, ...t.flights.map((f) => f.priceUsd)) * 1.05 || 1;
   const showAll = (k: string) => sessionStorage.getItem(`waypoint:showall:${t.id}:${k}`) === "1";
-  const locked = groups
-    .map((g) => {
-      const o = picked(t, g.key);
-      return o ? ticket(t, o, g.title, ro) : "";
-    })
-    .join("");
-  return `${add ? `<p class="tab-acts">${add}</p>` : ""}${flightChecklist(t, groups, ro)}
+  const locked = groups.map((g) => (g.all ? ticket(d, t, g.all, g.title, ro) : "")).join("");
+  return `${add ? `<p class="tab-acts">${add}</p>` : ""}${flightChecklist(d, t, legs, ro)}
     ${locked ? `<div class="tickets">${locked}</div>` : ""}
     ${t.flights.some((f) => !f.booked && !isTrain(f)) ? `<div class="legend"><span><i class="lg tgt"></i>$${t.budget.targetPerTicketUsd} target</span><span><i class="lg cap"></i>$${t.budget.capPerTicketUsd} cap</span><span><i class="lg on"></i>locked</span><span>Max ${t.budget.maxConnections} connection${t.budget.maxConnections === 1 ? "" : "s"}</span></div>` : ""}
     <div class="groups">${groups
       .map((g) => {
-        const opts = t.flights.filter((f) => f.groupKey === g.key).sort(byDeparture(t));
-        const lk = picked(t, g.key)?.id;
-        const all = showAll(g.key) || !lk;
+        const key = g.keys[0]!, isOther = key === OTHER, shared = g.keys.length > 1;
+        const opts = joined(t, t.flights.filter((f) => g.keys.includes(f.groupKey)).sort(byDeparture(t)));
+        const lk = g.all?.[0]!.id;
+        const all = showAll(key) || !lk;
         const rows = opts
-          .filter((o) => all || o.id === lk)
-          .map((o) => {
-            const on = o.id === lk;
+          .filter((x) => all || x.some((o) => o.id === lk))
+          .map((ride) => {
+            const o = ride[0]!, on = ride.some((x) => x.id === lk), paid = ride.every((x) => x.booked), even = samePrice(ride);
             const bad = breaksRule(t, o), w = rideText(t, o);
-            const lock = o.booked ? `<span class="bk">Booked</span>` : ro || g.key === OTHER ? "<span></span>" : `<button class="lk${on ? " on" : ""}" data-action="lock" data-id="${esc(o.id)}" aria-pressed="${on}">${on ? "Unlock" : "Lock"}</button>`;
+            const lock = paid ? `<span class="bk">Booked</span>` : ro || isOther ? "<span></span>" : `<button class="lk${on ? " on" : ""}" data-action="lock" data-id="${esc(o.id)}" aria-pressed="${on}">${on ? "Unlock" : "Lock"}</button>`;
             return `<div class="br${on ? " on" : ""}${bad ? " bad" : ""}" data-flight="${esc(o.id)}" tabindex="0" role="button" aria-label="Details: ${esc(o.label)}">
-            <div class="n">${isTrain(o) ? `<span class="kind">Train</span> ` : ""}${esc(o.label)}<small>${isTrain(o) && o.from && o.to ? `${esc(o.from)} → ${esc(o.to)}<br>` : ""}${esc(w.departs)}${w.arrives ? ` → ${esc(w.arrives)}` : ""}${w.takes ? ` · ${w.takes}` : ""}${bad ? " · breaks a rule" : ""}</small></div>
+            <div class="n">${isTrain(o) ? `<span class="kind">Train</span> ` : ""}${esc(o.label)}<small>${isTrain(o) && o.from && o.to ? `${esc(o.from)} → ${esc(o.to)}<br>` : ""}${esc(w.departs)}${w.arrives ? ` → ${esc(w.arrives)}` : ""}${w.takes ? ` · ${w.takes}` : ""}${bad ? " · breaks a rule" : ""}</small>${shared || isOther ? crewLine(d, t, ride) : ""}</div>
             <div class="t"><div class="f" style="width:${((o.priceUsd / max) * 100).toFixed(1)}%"></div>${o.booked || isTrain(o) ? "" : `<i class="tgt" style="left:${((t.budget.targetPerTicketUsd / max) * 100).toFixed(1)}%"></i><i class="cap" style="left:${((t.budget.capPerTicketUsd / max) * 100).toFixed(1)}%"></i>`}</div>
-            <div class="p">$${fmtNum(o.priceUsd)}</div>
+            <div class="p">$${fmtNum(even ? o.priceUsd : totalOf(t, ride))}${crewOf(t, ride).length > 1 ? `<small>${even ? "each" : `for ${crewOf(t, ride).length}`}</small>` : ""}</div>
             ${lock}${ro ? "" : `<button class="ed" data-action="edit-flight" data-id="${esc(o.id)}" aria-label="Edit ${esc(o.label)}">${ICON.edit}Edit</button>`}</div>`;
           })
           .join("");
-        return `<div class="card grp"><div class="row-h"><h3>${esc(g.title)}</h3>${ro ? "" : `<button class="link" data-action="add-flight" data-group="${esc(g.key)}">+ Add ${g.key === OTHER ? "flight or train" : "option"}</button>`}</div>
+        return `<div class="card grp"><div class="row-h"><h3>${esc(g.title)}</h3>${ro ? "" : `<button class="link" data-action="add-flight" data-group="${esc(key)}">+ Add ${isOther ? "flight or train" : "option"}</button>`}</div>
           ${opts.length ? `<div class="bars">${rows}</div>` : `<p class="muted small">No options yet.</p>`}
-          ${lk && opts.length > 1 ? `<button class="link" data-action="show-all" data-group="${esc(g.key)}">${all ? "Hide other options" : `Show all options (${opts.length - 1})`}</button>` : ""}</div>`;
+          ${lk && opts.length > 1 ? `<button class="link" data-action="show-all" data-group="${esc(key)}">${all ? "Hide other options" : `Show all options (${opts.length - 1})`}</button>` : ""}</div>`;
       })
       .join("")}</div>`;
 }
 
-/** Picks the travelers a cost is for. Hidden on a flight that's someone's way there or back. */
+/** Picks the travelers something is for. */
 export function whoField(d: AppData, t: Trip, label: string, who?: string[]): string {
   if (!t.travelers.length) return "";
   const on = payers(t, who), people = byId(d);
-  return `<fieldset class="seg-ctl who-f"><legend>${label}</legend>${t.travelers.map((x) => `<label><input type="checkbox" name="who" value="${esc(x.travelerId)}" ${on.includes(x.travelerId) ? "checked" : ""}> ${esc(people.get(x.travelerId)?.name ?? "Traveler")}</label>`).join("")}</fieldset>`;
+  return `<fieldset class="seg-ctl who-f"><legend>${label}</legend>${t.travelers.map((x) => `<label><input type="checkbox" name="who" value="${esc(x.travelerId)}" data-out="${esc(x.departFrom)}" data-ret="${esc(x.returnTo)}" ${on.includes(x.travelerId) ? "checked" : ""}> ${esc(people.get(x.travelerId)?.name ?? "Traveler")}</label>`).join("")}</fieldset>`;
 }
 /** The travelers ticked, or undefined when that's everyone. */
 export function readWho(form: HTMLFormElement): string[] | undefined {
@@ -385,15 +425,33 @@ export function setKind(form: HTMLFormElement, train: boolean) {
     box.innerHTML = `<input name="${name}" ${placeAttrs(train)}>`;
     el.replaceWith(box.firstElementChild!);
   }
-  const group = form.elements.namedItem("group") as HTMLSelectElement;
-  if (train && !form.dataset.id) group.value = OTHER; // trains are mostly between cities
-  if (!train) for (const name of ["from", "to"] as const) (form.elements.namedItem(name) as HTMLInputElement).value = group.selectedOptions[0]?.dataset[name] ?? "";
+  if (train && !form.dataset.id) (form.elements.namedItem("way") as HTMLSelectElement).value = OTHER; // trains are mostly between cities
+  setLeg(form);
   form.querySelector(".plane svg")!.outerHTML = train ? TRAIN : PLANE;
 }
 
+/** Fills in the airports of a new flight from the way it goes and who's on it. */
+export function setLeg(form: HTMLFormElement, typed = false) {
+  if (form.dataset.id) return; // an existing one keeps its places and travelers
+  const way = (form.elements.namedItem("way") as HTMLSelectElement).value, boxes = [...form.querySelectorAll<HTMLInputElement>('[name="who"]')];
+  if (way === OTHER && !typed) boxes.forEach((x) => (x.checked = true));
+  if (new FormData(form).get("kind") === "train") return;
+  const first = boxes.find((x) => x.checked)?.dataset;
+  for (const [name, code] of [["from", way === "out" ? first?.out : ""], ["to", way === "ret" ? first?.ret : ""]] as const) {
+    const el = form.elements.namedItem(name) as HTMLInputElement;
+    if (!typed || !el.value) el.value = code ?? "";
+  }
+}
+
 export function flightForm(d: AppData, t: Trip, groupKey?: string, f?: FlightOption): string {
-  const groups = groupsFor(d, t);
-  const g = groups.find((x) => x.key === groupKey) ?? groups.find((x) => x.key !== OTHER && !picked(t, x.key)) ?? groups[groups.length - 1]!;
+  const key = f?.groupKey ?? groupKey ?? groupsFor(d, t).find((x) => x.key === OTHER || !picked(t, x.key))!.key, way = wayOf({ groupKey: key });
+  // A new option is for everyone who now travels that leg together.
+  const all = f ? companions(t, f) : [], now = f ? undefined : picked(t, key), id = key.split(":")[1];
+  const who = f ? crewOf(t, all) : now ? crewOf(t, companions(t, now)) : id && way !== OTHER ? [id] : undefined;
+  const leg = t.travelers.find((x) => x.travelerId === who?.[0]);
+  const first = t.cities[0]?.name ?? "trip", last = t.cities[t.cities.length - 1]?.name ?? "trip";
+  const ways: [Way, string][] = [...(t.travelers.length ? ([["out", `Going there: home → ${first}`], ["ret", `Coming back: ${last} → home`]] as [Way, string][]) : []), [OTHER, "In between, or other"]];
+  const fares = samePrice(all.length ? all : [{ priceUsd: 0 } as FlightOption]) ? "" : all.map((x) => `${namesOf(d, whoOf(t, x))} $${fmtNum(x.priceUsd)}`).join(", ");
   return `<form id="flight-form" class="form dlg-form" data-trip="${esc(t.id)}" data-id="${esc(f?.id ?? "")}" autocomplete="off">
     <div class="fd-h"><h3>${f ? `Edit ${kindOf(f)}` : "Add flight or train"}</h3><button type="button" class="x" data-action="close" aria-label="Close">✕</button></div>
     <div class="fd-b">
@@ -401,11 +459,12 @@ export function flightForm(d: AppData, t: Trip, groupKey?: string, f?: FlightOpt
         <label><input type="radio" name="kind" value="flight" data-action="pick-kind" ${isTrain(f) ? "" : "checked"}> Flight</label>
         <label><input type="radio" name="kind" value="train" data-action="pick-kind" ${isTrain(f) ? "checked" : ""}> Train</label>
       </fieldset>
-      <label><span>Who and which way</span><select name="group" data-action="pick-leg">${groups.map((x) => `<option value="${esc(x.key)}" data-from="${esc(x.from)}" data-to="${esc(x.to)}" ${x === g ? "selected" : ""}>${esc(x.title)}</option>`).join("")}</select></label>
+      ${whoField(d, t, "Travelers", who)}
+      <label><span>Which way</span><select name="way" data-action="pick-leg">${ways.map(([k, name]) => `<option value="${k}" ${k === way ? "selected" : ""}>${esc(name)}</option>`).join("")}</select></label>
       <label><span>Airline or train</span><input name="label" required maxlength="100" value="${esc(f?.label ?? "")}" placeholder="Korean Air nonstop"></label>
       <div class="grid2">
-        <label><span>From</span><input name="from" ${placeAttrs(isTrain(f))} value="${esc(f?.from ?? g.from)}"></label>
-        <label><span>To</span><input name="to" ${placeAttrs(isTrain(f))} value="${esc(f?.to ?? g.to)}"></label>
+        <label><span>From</span><input name="from" ${placeAttrs(isTrain(f))} value="${esc(f?.from ?? (way === "out" ? leg?.departFrom : "") ?? "")}"></label>
+        <label><span>To</span><input name="to" ${placeAttrs(isTrain(f))} value="${esc(f?.to ?? (way === "ret" ? leg?.returnTo : "") ?? "")}"></label>
         <label><span>Departs (local)</span><input name="depart" maxlength="40" value="${esc(f?.depart ?? "")}" placeholder="Fri 4/9 12:55 AM"></label>
         <label><span>Arrives (local)</span><input name="arrive" maxlength="40" value="${esc(f?.arrive ?? "")}" placeholder="Sat 4/10 5:15 AM"></label>
         <label><span>Stops</span><input name="stops" type="number" min="0" max="5" value="${f?.stops ?? 0}"></label>
@@ -413,9 +472,9 @@ export function flightForm(d: AppData, t: Trip, groupKey?: string, f?: FlightOpt
         <label><span>Points (optional)</span><input name="points" type="number" min="0" value="${f?.points ?? ""}"></label>
         <label><span>Book on</span><input name="bookOn" maxlength="100" value="${esc(f?.bookOn ?? "")}" placeholder="Airline, rail or card site"></label>
       </div>
-      ${whoField(d, t, "Tickets for", f?.who)}
+      ${fares ? `<p class="muted small">Prices now: ${esc(fares)}. A new price here is set for everyone on it.</p>` : ""}
       <label><span>Notes</span><textarea name="notes" rows="2" maxlength="1000">${esc(f?.notes ?? "")}</textarea></label>
-      <label class="plane-l">${planeBox(`name="booked" ${f?.booked ? "checked" : ""}`, isTrain(f))}<span>Booked</span></label>
+      <label class="plane-l">${planeBox(`name="booked" ${all.length && all.every((x) => x.booked) ? "checked" : ""}`, isTrain(f))}<span>Booked</span></label>
       <div class="form-foot">${f ? `<button type="button" class="btn danger" data-action="delete-flight" data-id="${esc(f.id)}">Delete</button>` : "<span></span>"}<button class="btn" type="submit">Save</button></div>
     </div>
     <datalist id="airports">${AIRPORTS.map(([c, n]) => `<option value="${c}">${esc(n)}</option>`).join("")}</datalist>
@@ -425,28 +484,31 @@ export function flightForm(d: AppData, t: Trip, groupKey?: string, f?: FlightOpt
 export function flightDetail(d: AppData, t: Trip, id: string, ro = false): string {
   const o = t.flights.find((f) => f.id === id);
   if (!o) return "";
-  const g = groupsFor(d, t).find((x) => x.key === o.groupKey);
+  const g = groupsFor(d, t).find((x) => x.key === o.groupKey), all = companions(t, o);
+  const shared = crewOf(t, all).length > 1 && (o.groupKey === OTHER || t.locks[o.groupKey] === id), on = shared ? all : [o];
+  const n = crewOf(t, on).length, even = samePrice(on), paid = on.every((x) => x.booked), both = lockedWith(t, o);
   const locked = t.locks[o.groupKey] === id, w = rideText(t, o);
-  return `<div class="fd-h"><p class="kicker">${esc(g?.title ?? "")}</p><h3>${esc(o.label)}</h3><button class="x" data-action="close" aria-label="Close">✕</button></div>
+  return `<div class="fd-h"><p class="kicker">${esc((shared ? g?.route || g?.title : g?.title) ?? "")}</p><h3>${esc(o.label)}</h3><button class="x" data-action="close" aria-label="Close">✕</button></div>
     <div class="fd-b">
+      ${shared || o.groupKey === OTHER ? crewLine(d, t, on) : ""}
       <div class="seg${isTrain(o) ? " rail" : ""}"><b>${esc(o.from || "?")}</b><span class="muted">Departs</span><span class="tm">${esc(w.departs || "—")}</span></div>
       ${o.stops ? `<div class="lay">${isTrain(o) ? stopsText(o) : `${o.stops} connection${o.stops > 1 ? "s" : ""}`}</div>` : ""}
       <div class="seg${isTrain(o) ? " rail" : ""}"><b>${esc(o.to || "?")}</b><span class="muted">Arrives</span><span class="tm">${esc(w.arrives || "—")}</span></div>
-      <dl class="kv">${w.takes ? `<dt>Travel time</dt><dd>${w.takes}</dd>` : ""}<dt>${isTrain(o) ? "Changes" : "Stops"}</dt><dd>${o.stops || stopsText(o)}</dd><dt>Price</dt><dd>$${fmtNum(o.priceUsd)}</dd>${o.points ? `<dt>Points</dt><dd>${fmtNum(o.points)}</dd>` : ""}${o.bookOn ? `<dt>Book on</dt><dd>${esc(o.bookOn)}</dd>` : ""}</dl>
+      <dl class="kv">${w.takes ? `<dt>Travel time</dt><dd>${w.takes}</dd>` : ""}<dt>${isTrain(o) ? "Changes" : "Stops"}</dt><dd>${o.stops || stopsText(o)}</dd>${even ? `<dt>Price${n > 1 ? " each" : ""}</dt><dd>$${fmtNum(o.priceUsd)}</dd>` : on.map((x) => `<dt>${esc(namesOf(d, whoOf(t, x)))}</dt><dd>$${fmtNum(x.priceUsd)}</dd>`).join("")}${n > 1 ? `<dt>For ${n}</dt><dd>$${fmtNum(totalOf(t, on))}</dd>` : ""}${on.some((x) => x.points) ? `<dt>Points</dt><dd>${pointsText(t, on, fmtNum)}</dd>` : ""}${o.bookOn ? `<dt>Book on</dt><dd>${esc(o.bookOn)}</dd>` : ""}</dl>
       ${o.notes ? `<p class="pre small">${esc(o.notes)}</p>` : ""}
-      <label class="plane-l">${bookedBox(o, ro, "detail")}<span>Booked</span></label>
-      ${ro ? "" : `<div class="form-foot"><button class="btn ghost" data-action="edit-flight" data-id="${esc(id)}">Edit</button>${o.booked || o.groupKey === OTHER ? "" : `<button class="btn ${locked ? "ghost" : ""}" data-action="lock" data-id="${esc(id)}">${locked ? "Unlock" : `Lock in this ${kindOf(o)}`}</button>`}</div>`}
+      <label class="plane-l">${bookedBox(o, ro, "detail", paid)}<span>${paid ? "Booked" : bookedText(d, t, on) || "Booked"}</span></label>
+      ${ro ? "" : `<div class="form-foot"><button class="btn ghost" data-action="edit-flight" data-id="${esc(id)}">Edit</button>${on.some((x) => x.booked) || o.groupKey === OTHER ? "" : `<button class="btn ${locked ? "ghost" : ""}" data-action="lock" data-id="${esc(id)}">${locked ? "Unlock" : `Lock in this ${kindOf(o)}${both.length > 1 ? ` for ${esc(namesOf(d, crewOf(t, both)))}` : ""}`}</button>`}</div>`}
     </div>`;
 }
 
-export function readFlightForm(form: HTMLFormElement): Omit<FlightOption, "id"> {
+export function readFlightForm(form: HTMLFormElement): RideForm {
   const fd = new FormData(form);
   const s = (k: string) => String(fd.get(k) ?? "").trim();
   const train = s("kind") === "train", place = (k: string) => (train ? s(k) : s(k).toUpperCase());
   return {
     mode: train ? "train" : undefined, label: s("label"), from: place("from"), to: place("to"), depart: s("depart"), arrive: s("arrive"),
     stops: Number(s("stops") || 0), priceUsd: Number(s("priceUsd") || 0), points: s("points") ? Number(s("points")) : undefined,
-    bookOn: s("bookOn"), notes: s("notes"), groupKey: s("group"), booked: fd.has("booked") || undefined, who: s("group") === OTHER ? readWho(form) : undefined,
+    bookOn: s("bookOn"), notes: s("notes"), booked: fd.has("booked") || undefined,
   };
 }
 

@@ -10,6 +10,7 @@ with accounts and storage on Firebase's free plan.
 - **Transport:** flights and trains in one place. Add the options you find per traveler and direction, compare them against a
   target price, hard cap and connection limit, and lock in a pick.
   Add other flights too, such as between cities, and tick each one off once it's booked.
+  Travelers on the same flight or train share one card, and editing it adds or removes people.
 - **Hotels:** add stays per city with dates, price or points, tick them off when booked, and
   see which nights still need one.
 - **City pages:** hotels, transport, notes, things to do and places to eat for each stop, with links

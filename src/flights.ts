@@ -2,7 +2,7 @@ import type { FlightOption, Trip } from "./model";
 
 /** Flights and trains between cities and the like. Unlike a traveler's way there or back, these aren't choices for one leg. */
 export const OTHER = "other";
-const find = (t: Trip, id?: string | null) => t.flights.find((f) => f.id === id);
+export const find = (t: Trip, id?: string | null) => t.flights.find((f) => f.id === id);
 
 export const isTrain = (f?: Pick<FlightOption, "mode">) => f?.mode === "train";
 export const kindOf = (f?: Pick<FlightOption, "mode">) => (isTrain(f) ? "train" : "flight");
@@ -16,7 +16,8 @@ export const picked = (t: Trip, key: string) => (key === OTHER ? undefined : fin
 export const replaces = (t: Trip, f: Pick<FlightOption, "id" | "groupKey">) =>
   f.groupKey === OTHER ? undefined : t.flights.find((x) => x.groupKey === f.groupKey && x.id !== f.id && x.booked);
 
-function pick(t: Trip, f: FlightOption) {
+/** Picks a flight for its leg. One already booked there is no longer booked. */
+export function pick(t: Trip, f: FlightOption) {
   if (f.groupKey === OTHER) return;
   const old = replaces(t, f);
   if (old) old.booked = undefined;

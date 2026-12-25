@@ -2,6 +2,7 @@ import { AIRPORTS } from "./data/places";
 import { departure, departureDay, isTrain, OTHER, picked } from "./flights";
 import { cityStays } from "./hotels";
 import type { FlightOption, Place, Trip, TripCity } from "./model";
+import { crewOf, joined } from "./together";
 import { km } from "./ui";
 
 export const MAX_PLACES = 500;
@@ -185,7 +186,7 @@ export function readPasted(text: string): Saved[] {
 
 /* ---------- getting there and away ---------- */
 
-export interface CityRide { f: FlightOption; way: "Arriving" | "Leaving"; who?: string; spot: Spot }
+export interface CityRide { f: FlightOption; way: "Arriving" | "Leaving"; who: string[]; booked: boolean; spot: Spot }
 
 /** The picked flights and trains that bring people to a city or take them on, by place name or else by date. */
 export function ridesFor(t: Trip, city: TripCity): CityRide[] {
@@ -195,17 +196,15 @@ export function ridesFor(t: Trip, city: TripCity): CityRide[] {
   const known = (place: string) => t.cities.some((c) => mentions(names(place), c));
   const spot = (f: FlightOption, place: string): Spot => (!place ? { name: city.name } : isTrain(f) ? { name: /station|站|역|駅/i.test(place) ? place : `${place} railway station` } : { name: `${place} airport` });
   const out: { at: number; r: CityRide }[] = [];
-  const add = (f: FlightOption, way: CityRide["way"], who?: string) => out.push({ at: departure(t, f), r: { f, way, who, spot: spot(f, way === "Arriving" ? f.to : f.from) } });
-  for (const x of t.travelers) {
-    const there = i === 0 && picked(t, `out:${x.travelerId}`), back = i === t.cities.length - 1 && picked(t, `ret:${x.travelerId}`);
-    if (there) add(there, "Arriving", x.travelerId);
-    if (back) add(back, "Leaving", x.travelerId);
-  }
-  for (const f of t.flights) {
-    if (f.groupKey !== OTHER) continue;
+  const add = (f: FlightOption, way: CityRide["way"], all: FlightOption[]) => out.push({ at: departure(t, f), r: { f, way, who: crewOf(t, all), booked: all.every((x) => x.booked), spot: spot(f, way === "Arriving" ? f.to : f.from) } });
+  const legs = (way: string) => joined(t, t.travelers.flatMap((x) => picked(t, `${way}:${x.travelerId}`) ?? []));
+  if (i === 0) for (const all of legs("out")) add(all[0]!, "Arriving", all);
+  if (i === t.cities.length - 1) for (const all of legs("ret")) add(all[0]!, "Leaving", all);
+  for (const all of joined(t, t.flights.filter((x) => x.groupKey === OTHER))) {
+    const f = all[0]!;
     const day = t.startDate ? departureDay(t, f) : undefined, on = (iso: string) => day !== undefined && !!iso && day === Date.parse(`${iso}T00:00:00Z`) / 864e5;
-    if (known(f.to) ? mentions(names(f.to), city) : i > 0 && on(stay.a)) add(f, "Arriving");
-    if (known(f.from) ? mentions(names(f.from), city) : i < t.cities.length - 1 && on(stay.b)) add(f, "Leaving");
+    if (known(f.to) ? mentions(names(f.to), city) : i > 0 && on(stay.a)) add(f, "Arriving", all);
+    if (known(f.from) ? mentions(names(f.from), city) : i < t.cities.length - 1 && on(stay.b)) add(f, "Leaving", all);
   }
   return out.sort((a, b) => a.r.way.localeCompare(b.r.way) || a.at - b.at).map((x) => x.r); // arrivals first
 }

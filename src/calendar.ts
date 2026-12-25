@@ -1,6 +1,7 @@
 import { payers } from "./costs";
 import { zoneOf } from "./data/zones";
 import { flightTimes, isTrain, OTHER, picked } from "./flights";
+import { rideKey } from "./together";
 import { cityStays, plannedHotels } from "./hotels";
 import type { AppData, FlightOption, Trip } from "./model";
 import { addDays, fmtDate } from "./ui";
@@ -20,6 +21,8 @@ export interface CalEvent {
   who: string[];
   city?: number; // index in the trip's cities
   flight?: FlightOption;
+  /** More than one person is on it. */
+  together?: boolean;
   out?: boolean; // a hotel's check-out
   stay?: [string, string]; // a hotel's check-in and check-out, "" when not known
 }
@@ -42,25 +45,26 @@ export function tripEvents(d: AppData, t: Trip): { events: CalEvent[]; undated: 
   });
 
   // Two people on the same flight are one entry.
-  const rides = new Map<string, { f: FlightOption; who: string[] }>();
+  const rides = new Map<string, { f: FlightOption; who: string[]; booked: boolean }>();
   const ride = (f: FlightOption, who: string[]) => {
-    const key = [f.mode, f.label, f.from, f.to, f.depart, f.arrive].join("|").toLowerCase(), had = rides.get(key);
-    if (had) had.who.push(...who.filter((id) => !had.who.includes(id)));
-    else rides.set(key, { f, who: [...who] });
+    const key = rideKey(t, f), had = rides.get(key);
+    if (!had) return void rides.set(key, { f, who: [...who], booked: !!f.booked });
+    had.who.push(...who.filter((id) => !had.who.includes(id)));
+    had.booked &&= !!f.booked;
   };
   for (const id of all) for (const way of ["out", "ret"]) {
     const f = picked(t, `${way}:${id}`);
     if (f) ride(f, [id]);
   }
   for (const f of t.flights) if (f.groupKey === OTHER) ride(f, payers(t, f.who));
-  for (const { f, who } of rides.values()) {
+  for (const { f, who, booked } of rides.values()) {
     const w = flightTimes(t, f), title = f.from && f.to ? `${f.from} → ${f.to}` : f.label;
     if (w.day === undefined) {
       undated.push(title);
       continue;
     }
     const day = isoOf(w.day), end = isoOf(Math.max(w.day, Math.min(w.endDay ?? w.day, w.day + 3)));
-    events.push({ id: f.id, kind: isTrain(f) ? "train" : "flight", title, detail: title === f.label ? "" : f.label, day, last: end, time: w.time, endTime: w.endTime, booked: f.booked, who: label(who), flight: f });
+    events.push({ id: f.id, kind: isTrain(f) ? "train" : "flight", title, detail: title === f.label ? "" : f.label, day, last: end, time: w.time, endTime: w.endTime, booked, who: label(who), together: who.length > 1, flight: f });
   }
 
   for (const g of plannedHotels(t)) for (const h of g.hotels) {
@@ -154,7 +158,7 @@ export function calendarFile(d: AppData, t: Trip): string {
       else if (e.time !== undefined) title += `, ${clock(e.time)}`; // zone unknown: on the day, with its time in the title
     }
     if (!when.length) when.push(`DTSTART;VALUE=DATE:${plain(e.day)}`, `DTEND;VALUE=DATE:${plain(addDays(e.last, 1))}`);
-    if (e.kind !== "city") about.push(e.who.join(", "), e.booked ? "Booked" : "Not booked yet");
+    if (e.kind !== "city") about.push(e.who.join(", "), e.together ? "Traveling together" : "", e.booked ? "Booked" : "Not booked yet");
     lines.push("BEGIN:VEVENT", `UID:${t.id}-${e.id}@waypoint`, `DTSTAMP:${made}`, ...when, `SUMMARY:${text(`${icon} ${title}`)}`,
       `DESCRIPTION:${text(about.filter(Boolean).join("\n"))}`, `TRANSP:${f ? "OPAQUE" : "TRANSPARENT"}`, "END:VEVENT");
   }
