@@ -12,9 +12,10 @@ export async function sha256(s: string): Promise<string> {
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-export async function startGoogle() {
+/** `to`: the page to open after logging in. */
+export async function startGoogle(to: string) {
   const state = random(), nonce = random();
-  sessionStorage.setItem(PENDING, JSON.stringify({ state, nonce, to: location.hash }));
+  sessionStorage.setItem(PENDING, JSON.stringify({ state, nonce, to }));
   location.assign("https://accounts.google.com/o/oauth2/v2/auth?" + new URLSearchParams({
     client_id: GOOGLE_CLIENT_ID,
     redirect_uri: location.origin + location.pathname.replace(/index\.html$/, ""),
@@ -53,8 +54,8 @@ export async function finishGoogle(): Promise<GoogleReturn | null> {
   const pending = sessionStorage.getItem(PENDING);
   const r = await readReturn(location.hash, pending);
   if (!r) return null;
-  // Someone who came from a share link goes back to that trip.
-  const to = pending?.match(/"to":"(#\/shared\/[0-9a-f]{40})/)?.[1] ?? "#/trips";
+  // Back to the page they came for, such as a shared trip.
+  const to = pending?.match(/"to":"(#\/(?:shared|trips|travelers)\/[\w-]+(?:\/[\w-]+)?)"/)?.[1] ?? "#/trips";
   sessionStorage.removeItem(PENDING);
   history.replaceState(null, "", location.pathname + to);
   return r;

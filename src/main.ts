@@ -19,7 +19,12 @@ let login: { mode: LoginMode; message?: string; email?: string } = { mode: "logi
 /** Where to go after logging in, when someone opened a page that needs an account. */
 let after = "#/trips";
 
-const route = () => location.hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent);
+/** The page to show. On the owner's side a share link is simply their own trip. */
+const route = (): string[] => {
+  const r = location.hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent);
+  const own = r[0] === "shared" && d().trips.find((t) => t.shareId && t.shareId === r[1]);
+  return own ? ["trips", own.id, ...r.slice(2)] : r;
+};
 const go = (h: string): unknown => (location.hash === h ? render() : (location.hash = h));
 const d = () => store.data;
 const tripOf = (id?: string) => d().trips.find((t) => t.id === id);
@@ -70,8 +75,6 @@ function render(): void {
     title = "Account";
   } else if (section === "shared") {
     setNav("trips");
-    const own = d().trips.find((t) => t.shareId && t.shareId === id);
-    if (own) return void go(`#/trips/${own.id}`);
     const v = shared.id === id ? shared.data : undefined;
     if (v) (html = tripPage(v, v.trips[0]!, tabOf(sub), id)), (title = v.trips[0]!.title);
     else if (shared.id === id && shared.state === "off") html = notice("This link isn't active", "Ask for a new one if you still need to see the trip.", `<a class="btn" href="#/trips">Your trips</a>`);
@@ -84,8 +87,13 @@ function render(): void {
     if (id === "new") (html = tripForm(d())), (title = "New trip");
     else if (t && sub === "edit") (html = tripForm(d(), t)), (title = `Edit ${t.title}`);
     else if (t) {
+      // A shared trip's address is its share link, so copying it from the browser works too.
+      if (t.shareId) history.replaceState(null, "", `#/shared/${t.shareId}${sub ? `/${sub}` : ""}`);
       html = tripPage(d(), t, tabOf(sub));
       title = t.title;
+    } else if (id) {
+      html = notice("This trip isn't in your account", "If someone sent you this link, ask them to open the trip, tap Share trip and send you that link instead.", `<a class="btn" href="#/trips">Your trips</a>`);
+      title = "Trip not found";
     } else html = tripsList(d());
   }
   const old = store.oldData()
@@ -336,6 +344,7 @@ document.addEventListener("click", async (e) => {
       if (!t) return;
       const on = action === "share-on";
       if (!on && !confirm("Stop sharing? The link will stop working for everyone who has it.")) return;
+      if (!on) history.replaceState(null, "", `#/trips/${t.id}`);
       await store.update((data) => void (data.trips.find((x) => x.id === t.id)!.shareId = on ? newShareId() : undefined));
       await store.sync();
       rerender();
@@ -366,7 +375,7 @@ document.addEventListener("click", async (e) => {
       shared = {};
       return render();
     case "google":
-      return startGoogle();
+      return startGoogle(route()[0] === "login" ? after : location.hash);
     case "login-mode":
       login = { mode: el.dataset.modeTo as LoginMode, email: document.querySelector<HTMLInputElement>('#login-form [name="email"]')?.value };
       return render();
