@@ -44,7 +44,7 @@ const WAVE = `<path d="M-9 0Q-6 -5 -3 0T3 0T9 0" fill="none" stroke="#fff" strok
 const BOAT = `<g stroke="#1e3246" stroke-width="1.3" stroke-linejoin="round"><path d="M0 -2V-18L10 -4Z" fill="#fff8ea"/><path d="M-2 -4V-14L-9 -4Z" fill="#d9583f"/><path d="M-12 -1H12Q9 6 5 6H-6Q-10 5 -12 -1Z" fill="#9a6a44"/></g>`;
 const WHALE = `<g stroke="#1e3246" stroke-width="1.3" stroke-linejoin="round"><path d="M-13 3Q-13 -8 -2 -8Q8 -8 10 0Q14 0 13 -7Q18 -6 19 -9Q20 0 11 5Q4 7 -8 7Q-12 7 -13 3Z" fill="#5b8fae"/><path d="M-5 -10Q-5 -15 -9 -15M-5 -10Q-5 -15 -1 -15" fill="none"/></g><circle cx="-7" cy="-1" r="1.3" fill="#1e3246"/>`;
 
-export function routeMap(trip: Trip, phone = typeof innerWidth === "number" && innerWidth <= 720): string {
+export function routeMap(trip: Trip, phone = typeof innerWidth === "number" && innerWidth <= 720, wide = !phone && typeof innerWidth === "number" && innerWidth > 1100): string {
   const cs = trip.cities
     .map((c, i) => ({ ...c, color: cityColor(i), n: i + 1 }))
     .filter((c): c is Stop => c.lat !== undefined && c.lon !== undefined);
@@ -55,7 +55,7 @@ export function routeMap(trip: Trip, phone = typeof innerWidth === "number" && i
   const midLat = (Math.min(...lats) + Math.max(...lats)) / 2, midLon = (Math.min(...lons) + Math.max(...lons)) / 2;
   const k = Math.max(0.2, Math.cos((midLat * Math.PI) / 180));
   const spanY = Math.max(7, Math.max(...lats) - Math.min(...lats)), spanX = Math.max(7, (Math.max(...lons) - Math.min(...lons)) * k);
-  const W = phone ? 360 : 640, H = Math.round(Math.min(phone ? 460 : 560, Math.max(phone ? 320 : 400, (W * spanY) / spanX)));
+  const W = phone ? 360 : wide ? 840 : 640, H = Math.round(Math.min(phone ? 460 : wide ? 620 : 560, Math.max(phone ? 320 : wide ? 480 : 400, (W * spanY) / spanX)));
   const scale = Math.min((W - (phone ? 160 : 150)) / spanX, (H - (phone ? 110 : 130)) / spanY);
   const X = (lon: number) => W / 2 + (lon - midLon) * k * scale, Y = (lat: number) => H / 2 + 14 + (midLat - lat) * scale;
 

@@ -102,7 +102,8 @@ code { font-size: .9em; background: var(--paper-2); padding: 1px 6px; border-rad
 .tab-body { padding-top: 32px; padding-bottom: 80px; }
 
 /* Overview */
-.ov { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 20px; }
+.ov { display: grid; grid-template-columns: minmax(0, 1fr) 230px; gap: 20px; }
+@media (min-width: 901px) { .ov-side { padding: 20px 16px; } }
 @media (max-width: 900px) { .ov { grid-template-columns: minmax(0, 1fr); } }
 .map { overflow: hidden; width: 100%; height: auto; display: block; margin: 10px auto 0; }
 .map-l { font: 800 14px var(--sans); }

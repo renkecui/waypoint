@@ -226,11 +226,11 @@ function overview(t: Trip, ro: boolean): string {
   if (!t.cities.length) return `<div class="empty card"><h2>No cities yet</h2>${ro ? "" : `<a class="btn" href="#/trips/${esc(t.id)}/edit">Add destinations</a>`}</div>`;
   return `<div class="ov">
     <div class="card"><p class="kicker">Route</p>${routeMap(t)}</div>
-    <div class="card">
+    <aside class="card ov-side" aria-label="Nights in each city">
       <p class="kicker">Nights</p>
       <div class="tl">${t.cities.map((c, i) => `<button type="button" data-action="go-city" data-n="${i + 1}" style="--c:${cityColor(i)}"><b>${esc(c.name)}</b><small>${c.nights}n <i aria-hidden="true">›</i></small></button>`).join("")}</div>
       <p class="muted small" style="margin-top:14px">${t.cities.reduce((n, c) => n + c.nights, 0)} nights${t.startDate && t.endDate ? ` planned · ${days(t.startDate, t.endDate) - 1 - t.arriveOffsetDays} available from ${fmtDate(addDays(t.startDate, t.arriveOffsetDays))}` : ""}</p>
-    </div>
+    </aside>
   </div>
   <div class="cities">${stays
     .map(
