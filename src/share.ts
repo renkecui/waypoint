@@ -21,7 +21,7 @@ export const shareLink = (title: string, id: string) => `${location.origin}${loc
 /** The code at the end of a link. The title before it doesn't matter, so renaming a trip breaks nothing. */
 export const shareCode = (part = "") => part.split("-").pop()!;
 
-/** What confirmed people get: the trip, but no points, member numbers, profile notes or PTO. */
+/** What confirmed people get: the trip, but no points, member numbers, preferences or PTO. */
 export function sharedCopy(d: AppData, t: Trip): string {
   const going = new Set(t.travelers.map((x) => x.travelerId));
   const travelers = d.travelers

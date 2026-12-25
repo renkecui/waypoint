@@ -28,11 +28,11 @@ export function sampleData(): AppData {
     version: 1,
     shared: [],
     travelers: [
-      { id: a, name: "Alex (sample)", color: "#c8553d", homeAirport: "IAH", notes: "Sample traveler.", accounts: [
+      { id: a, name: "Alex (sample)", color: "#c8553d", homeAirport: "IAH", notes: "", accounts: [
         { id: crypto.randomUUID(), programId: "as", balance: 52000, updated: "2026-12-01" },
         { id: crypto.randomUUID(), programId: "marriott", balance: 88000, updated: "2026-12-01" },
       ] },
-      { id: b, name: "Sam (sample)", color: "#2f5d7c", homeAirport: "IAH", ptoCapDays: 12, notes: "Sample traveler.", accounts: [
+      { id: b, name: "Sam (sample)", color: "#2f5d7c", homeAirport: "IAH", ptoCapDays: 12, notes: "", accounts: [
         { id: crypto.randomUUID(), programId: "chase-ur", balance: 98000, updated: "2026-12-01" },
         { id: crypto.randomUUID(), programId: "bilt", balance: 62000, updated: "2026-12-01" },
         { id: crypto.randomUUID(), programId: "aa", balance: 19000, updated: "2026-12-01" },

@@ -22,7 +22,7 @@ The site is public, but trips are not:
   only its title, dates and travelers' names. Someone who logs in can accept and say which
   traveler they are. The view-only copy of the trip (`shares/{id}`) opens for them once the
   creator confirms them; `firestore.rules` enforces that. The copy leaves out points, member
-  numbers and profile notes and is updated with every save. The creator sees each person's
+  numbers and preferences and is updated with every save. The creator sees each person's
   email and last visit, and can remove them. Turning sharing off deletes all of it.
 - Log in with Google or an email and password. Google login uses Google's own page and a
   one-time check that the answer belongs to the login this tab started.

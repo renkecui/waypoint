@@ -60,7 +60,7 @@ export function travelerProfile(d: AppData, p: Traveler): string {
           : `<p class="muted">No accounts yet. Add airline, hotel or credit card programs and their balances.</p>`
       }
     </div>
-    ${p.notes ? `<div class="card" style="margin-top:20px"><p class="kicker">Notes</p><p class="pre">${esc(p.notes)}</p></div>` : ""}
+    <div class="card" style="margin-top:20px"><p class="kicker">Preferences</p>${p.notes ? `<p class="pre">${esc(p.notes)}</p>` : `<p class="muted">None yet.</p>`}</div>
     <h2 class="sec">Trips</h2>
     ${trips.length ? `<div class="trip-row">${trips
       .map((t) => {
@@ -104,7 +104,7 @@ export function travelerForm(p?: Traveler): string {
           <label><span>PTO cap (days, optional)</span><input name="ptoCapDays" type="number" min="0" max="365" value="${p?.ptoCapDays ?? ""}"></label>
           <label><span>Colour</span><span class="swatches">${PALETTE.map((c) => `<label class="swatch"><input type="radio" name="color" value="${c}" ${c === color ? "checked" : ""}><i style="background:${c}"></i></label>`).join("")}</span></label>
         </div>
-        <label><span>Notes</span><textarea name="notes" rows="3" maxlength="2000">${esc(p?.notes ?? "")}</textarea></label>
+        <label><span>Preferences</span><textarea name="notes" rows="3" maxlength="2000">${esc(p?.notes ?? "")}</textarea></label>
       </div>
       <div class="card" id="accounts">
         <div class="row-h"><div><p class="kicker">Points & accounts</p><p class="muted small">Track balances for airline, hotel and card programs. Waypoint never asks for passwords: use "Open site" on the profile to sign in on the program's own website.</p></div></div>
