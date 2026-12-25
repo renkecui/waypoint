@@ -3,19 +3,18 @@ import { appData, isShareId } from "./validate";
 
 const LETTERS = "23456789abcdefghijkmnpqrstuvwxyz"; // 32, without the easily confused 0, 1, l and o
 
-/** Random code (50 bits). Whoever logs in and has it can ask to join; the creator still has to confirm them. */
-export const newShareId = () => [...crypto.getRandomValues(new Uint8Array(10))].map((b) => LETTERS[b % 32]).join("");
+/**
+ * Random code, one of a billion. Whoever logs in and has it sees the invitation and can ask
+ * to join; the trip itself only opens once the creator confirms them.
+ */
+export const newShareId = () => [...crypto.getRandomValues(new Uint8Array(6))].map((b) => LETTERS[b % 32]).join("");
 
-/** "Asia Trip with Friends 2027" becomes "asia-trip-with". Only there so people can tell links apart. */
+/** "Asia Trip 2027" becomes "asia27". Only there so people can tell links apart. */
 const shortTitle = (title: string) => {
   const words = title.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().match(/[a-z0-9]+/g) ?? [];
-  let out = "";
-  for (const w of words) {
-    const next = out ? `${out}-${w}` : w.slice(0, 20);
-    if (next.length > 20) break;
-    out = next;
-  }
-  return out;
+  const isYear = (w: string) => /^20\d\d$/.test(w);
+  const name = words.find((w) => !isYear(w) && !/^(the|a|an|my|our)$/.test(w)) ?? "";
+  return name.slice(0, 8) + (words.find(isYear)?.slice(2) ?? "");
 };
 export const sharePath = (title: string, id: string) => `#/shared/${[shortTitle(title), id].filter(Boolean).join("-")}`;
 export const shareLink = (title: string, id: string) => `${location.origin}${location.pathname}${sharePath(title, id)}`;
