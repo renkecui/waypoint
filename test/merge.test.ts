@@ -22,6 +22,14 @@ test("an edit elsewhere doesn't turn sharing off", () => {
   expect(merge(make({ a: "A" }), make({ a: "A2" }), on).trips[0]).toMatchObject({ title: "A2", shareId: id });
   expect(merge(on, { ...on, trips: [{ ...on.trips[0]!, title: "A2" }] }, make({ a: "A" })).trips[0]!.shareId).toBeUndefined();
 });
+test("a trip deleted elsewhere but edited here comes back without its old link", () => {
+  const on = make({ a: "A" });
+  on.trips[0]!.shareId = "a".repeat(40);
+  const [t] = merge(on, { ...on, trips: [{ ...on.trips[0]!, title: "A2" }] }, make({})).trips;
+  expect(t!.title).toBe("A2");
+  expect(t!.shareId).toBeUndefined();
+  expect(merge(on, on, make({})).trips).toEqual([]);
+});
 test("a device that never synced can't drop the account's trips", () => {
   expect(titles(make({}), make({ m: "M" }), make({ a: "A" }))).toEqual({ m: "M", a: "A" });
 });

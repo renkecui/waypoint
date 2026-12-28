@@ -205,16 +205,22 @@ export const confirmMember = (s: Session, id: string, m: Member) =>
 
 export const removeMember = (s: Session, id: string, uid: string) => commit(s, [{ delete: memberName(id, uid) }]);
 
-export const writeShares = (s: Session, shares: ShareChange[]) => commit(s, shares.flatMap((x) => shareWrites(s, x)));
+export const writeShares = async (s: Session, shares: ShareChange[]) => commit(s, await allWrites(s, shares));
 
-/** Turning a link off also deletes its list of people. */
-async function memberDeletes(s: Session, shares: ShareChange[]) {
-  const lists = await Promise.all(shares.filter((x) => x.json === null).map((x) =>
-    readMembers(s, x.id).then((l) => l.map((m) => ({ delete: memberName(x.id, m.uid) })), (e) => {
-      if (e instanceof CloudError && e.status === 403) return []; // the link is already off
-      throw e;
-    })));
-  return lists.flat();
+/** Everything to save for these shares. Turning a link off also deletes its list of people. */
+async function allWrites(s: Session, shares: ShareChange[]): Promise<object[]> {
+  const writes = await Promise.all(shares.map(async (x) => {
+    if (x.json !== null) return shareWrites(s, x);
+    try {
+      return [...(await readMembers(s, x.id)).map((m) => ({ delete: memberName(x.id, m.uid) })), ...shareWrites(s, x)];
+    } catch (e) {
+      if (!(e instanceof CloudError && e.status === 403)) throw e;
+      // Refused because the link is already off? Then there's nothing left to delete.
+      if ((await getFields(s, `invites/${x.id}`))?.owner?.stringValue === s.uid) throw e;
+      return [];
+    }
+  }));
+  return writes.flat();
 }
 
 /**
@@ -223,28 +229,36 @@ async function memberDeletes(s: Session, shares: ShareChange[]) {
  */
 export async function write(s: Session, json: string, version: string | null, shares: ShareChange[]): Promise<string> {
   const update = { update: { name: `${ROOT}/users/${s.uid}`, fields: { json: { stringValue: json } } }, currentDocument: version ? { updateTime: version } : { exists: false } };
-  const writes = [update, ...(await memberDeletes(s, shares)), ...shares.flatMap((x) => shareWrites(s, x))];
-  const r = await commit(s, writes);
-  return r.writeResults[0].updateTime;
+  const writes = [update, ...(await allWrites(s, shares))];
+  try {
+    return (await commit(s, writes)).writeResults[0].updateTime;
+  } catch (e) {
+    // Also refused when another device saved first and ended a share this one still has.
+    if (e instanceof CloudError && e.status === 403 && ((await read(s))?.version ?? null) !== version) throw new CloudError("ABORTED");
+    throw e;
+  }
 }
 
-const shareWrites = (s: Session, x: ShareChange) =>
-  Object.entries({ shares: x.json, invites: x.json && (x.invite ?? "{}") }).map(([kind, json]) =>
+/** `codes` notes that the code has been used. It stays when the share ends, so the rules never let anyone reuse the link. */
+const shareWrites = (s: Session, x: ShareChange) => [
+  { update: { name: `${ROOT}/codes/${x.id}`, fields: {} } },
+  ...Object.entries({ shares: x.json, invites: x.json && (x.invite ?? "{}") }).map(([kind, json]) =>
     json === null
       ? { delete: `${ROOT}/${kind}/${x.id}` }
       : { update: { name: `${ROOT}/${kind}/${x.id}`, fields: {
           owner: { stringValue: s.uid }, json: { stringValue: json },
           ...(kind === "shares" ? { people: { arrayValue: { values: (x.people ?? []).map((p) => ({ stringValue: p })) } } } : {}),
-        } } });
+        } } }),
+];
 
 /** Deletes the login first: Firebase refuses that when the login is old, and then nothing is lost. */
 export async function deleteAccount(s: Session, shares: ShareChange[], joined: string[]) {
   const t = await token(s);
-  const members = await memberDeletes(s, shares);
+  const ended = await allWrites(s, shares);
   await post("delete", { idToken: t });
   const headers = { Authorization: `Bearer ${t}`, "Content-Type": "application/json" };
   const mine = joined.map((id) => ({ delete: memberName(id, s.uid) }));
-  const writes = [{ delete: `${ROOT}/users/${s.uid}` }, ...mine, ...members, ...shares.flatMap((x) => shareWrites(s, x))];
+  const writes = [{ delete: `${ROOT}/users/${s.uid}` }, ...mine, ...ended];
   await call(`${DOCS}:commit`, { method: "POST", headers, body: JSON.stringify({ writes }) });
 }
 
