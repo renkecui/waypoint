@@ -734,19 +734,33 @@ document.addEventListener("click", async (e) => {
       render();
       await store.sync();
       return render();
-    case "log-out":
+    case "log-out": {
+      const button = el as HTMLButtonElement;
+      button.disabled = true;
       if (store.unsaved) await store.sync();
-      if (store.unsaved && !confirm("Some changes haven't been saved to your account yet and would be lost. Log out anyway?")) return;
+      const stay = () => void (button.disabled = false);
+      if (store.unsaved && !confirm("Some changes haven't been saved to your account yet and would be lost. Log out anyway?")) return stay();
+      const up = await store.finishDrops();
+      const which = up === 1 ? "A calendar link you turned off may still work" : `${up} calendar links you turned off may still work`;
+      if (up && !confirm(`${which}, because Waypoint couldn't reach the calendar service. It will try again the next time you log in to this account in this browser. Log out anyway?`)) return stay();
       history.replaceState(null, "", "#/login");
       return store.logOut();
-    case "delete-account":
+    }
+    case "delete-account": {
       if (!confirm("Delete your account and all its trips, on every device? Download a backup first if you want to keep them. This can't be undone.")) return;
+      const button = el as HTMLButtonElement;
+      button.disabled = true;
       try {
         await store.deleteAccount();
       } catch (err) {
-        flash((err as CloudError).code === "CREDENTIAL_TOO_OLD_LOGIN_AGAIN" ? "Log out and back in, then try again." : "Couldn't delete the account. Try again.");
+        button.disabled = false;
+        const code = (err as CloudError).code;
+        void refreshPeople(); // turns links for trips others share on again
+        if (code === "LINKS_UP") return alert("Your account wasn't deleted, because a calendar link couldn't be turned off and would have stayed public. Check your internet and try again.");
+        flash(code === "CREDENTIAL_TOO_OLD_LOGIN_AGAIN" ? "Log out and back in, then try again." : "Couldn't delete the account. Try again.");
       }
       return;
+    }
     case "add-old": {
       const text = store.oldData();
       if (!text || !(await addBackup(text))) return;
