@@ -37,7 +37,8 @@ The site is public, but trips are not:
   (`shares/{id}`) opens only for people the creator accepted who are travelers on the trip;
   `firestore.rules` enforces that. Taking a traveler off the trip closes it for them. The copy leaves out points, member
   numbers and preferences and is updated with every save. The creator sees each person's
-  email and last visit, and can remove them. Turning sharing off deletes all of it.
+  email and last visit, and can remove them. Turning sharing off deletes all of it;
+  only the bare code is kept (`codes/{id}`, an empty note), so nobody can reuse the link.
 - Log in with Google or an email and password. Google login uses Google's own page and a
   one-time check that the answer belongs to the login this tab started.
 - Email login goes straight to Firebase. The password isn't kept. Each device stays logged in

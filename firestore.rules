@@ -20,6 +20,18 @@ service cloud.firestore {
         && request.resource.data.json.size() < 900000;
     }
 
+    // Codes that have been used for a share. A code is noted here in the same step that starts the
+    // share, and the note is never removed, so once a share ends nobody can reuse its link. Notes
+    // are empty: they say nothing about the trip or whose it was. Only a share's owner can add one.
+    match /codes/{id} {
+      function empty() { return request.auth != null && request.resource.data.keys().size() == 0; }
+      // The second case is stopping a share from before these notes.
+      allow create: if empty() && (getAfter(/databases/$(database)/documents/shares/$(id)).data.owner == request.auth.uid
+        || shareOwner(id) == request.auth.uid);
+      // Changes nothing, so saving or stopping twice is harmless.
+      allow update: if empty();
+    }
+
     // What a share link opens: the trip's title, dates and travelers' names. The long random
     // id is the key: anyone logged in who has it can read the invitation. No listing.
     match /invites/{id} {
@@ -43,7 +55,10 @@ service cloud.firestore {
       }
       allow get: if request.auth != null && (resource.data.owner == request.auth.uid
         || isTraveler(get(/databases/$(database)/documents/shares/$(id)/members/$(request.auth.uid)).data));
-      allow create: if request.auth != null && id.matches('^([0-9a-f]{40}|[2-9a-km-np-z]{10}|[2-9a-km-np-z]{6})$') && validShare();
+      allow create: if request.auth != null && id.matches('^([0-9a-f]{40}|[2-9a-km-np-z]{10}|[2-9a-km-np-z]{6})$') && validShare()
+        // Only with a code that was never used before.
+        && !exists(/databases/$(database)/documents/codes/$(id))
+        && existsAfter(/databases/$(database)/documents/codes/$(id));
       allow update: if request.auth != null && resource.data.owner == request.auth.uid && validShare();
       allow delete: if request.auth != null && resource.data.owner == request.auth.uid;
 
