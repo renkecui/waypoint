@@ -1,7 +1,8 @@
 import { expect, test } from "vitest";
 import { costLines, shareOf, sum } from "../src/costs";
 import { breaksRule } from "../src/flights";
-import { trip } from "../src/validate";
+import { appData, trip } from "../src/validate";
+import { costsTab } from "../src/views/costs";
 
 const make = (t: object) => trip({ id: "t", title: "T", startDate: "2027-04-09", endDate: "2027-04-14", arriveOffsetDays: 1, travelers: [{ travelerId: "a" }, { travelerId: "b" }],
   cities: [{ id: "s", name: "Seoul", nights: 2 }, { id: "c", name: "Shanghai", nights: 2 }], ...t });
@@ -33,4 +34,17 @@ test("booked flights aren't held to the price limits", () => {
   const f = { id: "x", groupKey: "out:a", label: "x", priceUsd: 900 };
   const t = make({ flights: [f, { ...f, id: "y", booked: true }] });
   expect(t.flights.map((x) => breaksRule(t, x))).toEqual([true, false]);
+});
+test("lists three costs, then ten more at a time, with the full total throughout", () => {
+  const d = (n: number) => appData({ travelers: [{ id: "a", name: "Ann" }], trips: [{ title: "T", startDate: "2027-04-09", endDate: "2027-04-14", travelers: [{ travelerId: "a" }], flights: Array.from({ length: n }, (_, i) => ({ id: `f${i}`, groupKey: "other", label: `Ride${i}`, priceUsd: 10, depart: "4/12" })) }] });
+  const see = (n: number, extra?: number) => {
+    const x = d(n), html = costsTab(x, x.trips[0]!, "", extra);
+    expect(html).toContain(`<th scope="row" colspan="2">Total</th><td class="n" colspan="2">$${n * 10}.00`);
+    return [html.match(/<b>Ride/g)!.length, html.includes(">Show more<"), html.includes(">Collapse<")];
+  };
+  expect(see(3)).toEqual([3, false, false]);
+  expect(see(15)).toEqual([3, true, false]);
+  expect(see(15, 10)).toEqual([13, true, true]);
+  expect(see(15, 20)).toEqual([15, false, true]);
+  expect(see(15, NaN)).toEqual([3, true, false]);
 });

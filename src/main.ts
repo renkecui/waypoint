@@ -15,6 +15,7 @@ import { accountPage, loginPage, STATUS, type LoginMode } from "./views/account"
 import { hasPlace, mapUrl, MAX_PLACES, readLink, readPasted, readSavedFile, type Saved } from "./places";
 import { cityPage, importForm, placeForm, readPlaceForm, readReview, reviewForm, sortSaved, type Draft } from "./views/city";
 import { connectDialog } from "./views/calendar";
+import { MORE } from "./views/costs";
 import { hotelForm, readHotelForm } from "./views/hotels";
 import { accountRowHtml, readTravelerForm, travelerForm, travelerProfile, travelersList } from "./views/travelers";
 import type { AppData, Member, Trip } from "./model";
@@ -527,8 +528,18 @@ document.addEventListener("click", async (e) => {
       const shown = viewing?.trips[0] ?? t, who = el.dataset.who!;
       if (!shown) return;
       sessionStorage.setItem(`waypoint:costs:${shown.id}`, who);
+      sessionStorage.removeItem(`waypoint:costs-more:${shown.id}`);
       rerender();
       return [...document.querySelectorAll<HTMLElement>('[data-action="cost-who"]')].find((x) => x.dataset.who === who)?.focus();
+    }
+    case "cost-more":
+    case "cost-less": {
+      const shown = viewing?.trips[0] ?? t;
+      if (!shown) return;
+      const k = `waypoint:costs-more:${shown.id}`;
+      action === "cost-more" ? sessionStorage.setItem(k, String(Number(sessionStorage.getItem(k)) + MORE)) : sessionStorage.removeItem(k);
+      rerender();
+      return document.querySelector<HTMLElement>(".l-more button")?.focus();
     }
     case "cal-day": {
       const shown = viewing?.trips[0] ?? t, day = el.dataset.day!;

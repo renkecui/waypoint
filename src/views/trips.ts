@@ -226,7 +226,7 @@ export function tripPage(d: AppData, t: Trip, tab: TripTab, viewing?: string, as
   </section>
   ${tabsNav(base, tab)}
   <section class="wrap tab-body">${
-    tab === "overview" ? overview(t, ro, base) : tab === "travelers" ? travelersTab(d, t, ro) : tab === "flights" ? flightsTab(d, t, ro) : tab === "hotels" ? hotelsTab(t, ro) : tab === "costs" ? costsTab(d, t, sessionStorage.getItem(`waypoint:costs:${t.id}`) ?? "") : tab === "calendar" ? calendarTab(d, t, base, sessionStorage.getItem(`waypoint:day:${t.id}`) ?? "", ro) : checklist(t, ro)
+    tab === "overview" ? overview(t, ro, base) : tab === "travelers" ? travelersTab(d, t, ro) : tab === "flights" ? flightsTab(d, t, ro) : tab === "hotels" ? hotelsTab(t, ro) : tab === "costs" ? costsTab(d, t, sessionStorage.getItem(`waypoint:costs:${t.id}`) ?? "", Number(sessionStorage.getItem(`waypoint:costs-more:${t.id}`))) : tab === "calendar" ? calendarTab(d, t, base, sessionStorage.getItem(`waypoint:day:${t.id}`) ?? "", ro) : checklist(t, ro)
   }</section>`;
 }
 
