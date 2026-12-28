@@ -79,6 +79,33 @@ export function tripEvents(d: AppData, t: Trip): { events: CalEvent[]; undated: 
   return { events, undated };
 }
 
+/** An event as drawn on the page. A half means it shares its first or last day with the one before or after. */
+export type CalBar = CalEvent & { halfStart?: boolean; halfEnd?: boolean };
+
+/**
+ * The events as bars for the page: a city runs up to the day the next one starts, and a hotel
+ * is one bar from check-in to check-out. The calendar file keeps the separate entries.
+ */
+export function calendarBars(events: CalEvent[]): CalBar[] {
+  const stays = new Set(events.filter((e) => e.kind === "hotel" && !e.out).map((e) => e.id));
+  const bars = events
+    .filter((e) => !e.out || !stays.has(e.id.replace(/^out-/, "in-")))
+    .map((e): CalBar => (e.kind === "hotel" && !e.out && e.stay && e.stay[1] > e.day ? { ...e, last: e.stay[1] } : { ...e }));
+  const cities = bars.filter((e) => e.kind === "city");
+  cities.forEach((c, i) => {
+    const next = cities[i + 1];
+    if (!next) return;
+    next.halfStart = true;
+    if (next.day > c.last) (c.last = next.day), (c.halfEnd = true);
+  });
+  const hotels = bars.filter((e) => e.kind === "hotel" && e.last > e.day);
+  for (const h of hotels) {
+    h.halfStart = hotels.some((x) => x !== h && x.last === h.day);
+    h.halfEnd = hotels.some((x) => x !== h && x.day === h.last);
+  }
+  return bars;
+}
+
 /** The first and last day to show. Flights can start before the trip or end after it. */
 export function calendarSpan(t: Trip, events: CalEvent[]): [string, string] {
   const from = [t.startDate, ...events.map((e) => e.day)].sort()[0]!, to = [t.endDate || t.startDate, ...events.map((e) => e.last)].sort().pop()!;

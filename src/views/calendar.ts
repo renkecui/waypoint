@@ -1,4 +1,4 @@
-import { calendarSpan, clock, rideText, tripEvents, type CalEvent } from "../calendar";
+import { calendarBars, calendarSpan, clock, rideText, tripEvents, type CalBar } from "../calendar";
 import { landmarkArt, landmarkFor } from "../landmarks";
 import type { AppData, Trip } from "../model";
 import { addDays, cityColor, days, esc, fmtDate } from "../ui";
@@ -12,41 +12,40 @@ const month = (iso: string) => MONTHS[Number(iso.slice(5, 7)) - 1]!;
 const weekday = (iso: string) => new Date(`${iso}T00:00:00Z`).getUTCDay();
 const pos = (from: string, iso: string) => days(from, iso) - 1;
 
-const chipText = (e: CalEvent) => (e.kind === "hotel" ? `${e.out ? "Leave" : "Stay"}: ${e.title}` : e.title);
+/** What a hotel means on a day it's on. */
+const hotelOn = (e: CalBar, day: string) => (e.out || (day === e.last && e.last > e.day) ? "Check out" : day === e.day ? "Check in" : "Staying");
 
-/** One row of seven days: city bars first, then everything else, each in the first free line. */
-function week(t: Trip, from: string, events: CalEvent[], first: string, last: string, chosen: string): string {
-  const to = addDays(from, 6), lanes: string[] = [];
+/** One row of seven days, each in two halves: city bars first, then everything else, each in the first free line. */
+function week(t: Trip, from: string, events: CalBar[], first: string, last: string, chosen: string): string {
+  const to = addDays(from, 6), lanes: number[] = [];
   const here = events.filter((e) => e.day <= to && e.last >= from), top = here.some((e) => e.kind === "city") ? 1 : 0;
   const bars = here.map((e) => {
     const a = e.day < from ? from : e.day, b = e.last > to ? to : e.last;
-    let lane = 0;
-    if (e.kind !== "city") {
-      lane = top;
-      while (lanes[lane] && lanes[lane]! >= a) lane++;
-    }
-    lanes[lane] = b;
-    const cls = `cal-e ${e.kind === "city" ? "stop" : e.kind}${e.day < from ? " cut-l" : ""}${e.last > to ? " cut-r" : ""}${e.booked ? " ok" : ""}`;
+    const start = pos(from, a) * 2 + (e.halfStart && a === e.day ? 2 : 1), end = pos(from, b) * 2 + (e.halfEnd && b === e.last ? 2 : 3); // grid lines
+    let lane = e.kind === "city" ? 0 : top;
+    while ((lanes[lane] ?? 0) > start) lane++;
+    lanes[lane] = end;
+    const cls = `cal-e ${e.kind === "city" ? "stop" : e.kind}${e.day < from ? " cut-l" : ""}${e.last > to ? " cut-r" : ""}${e.halfStart && a === e.day ? " half-l" : ""}${e.halfEnd && b === e.last ? " half-r" : ""}${end - start === 1 ? " tiny" : ""}${e.booked ? " ok" : ""}`;
     const c = e.city === undefined ? undefined : t.cities[e.city];
-    return `<span class="${cls}${a === b ? " one" : ""}" style="grid-column:${pos(from, a) + 1}/${pos(from, b) + 2};grid-row:${lane + 1}${c ? `;--c:${cityColor(e.city!)}` : ""}">${c ? `<svg class="lm" viewBox="-2 -6 52 54">${landmarkArt(landmarkFor(c.name, c.lat ?? 0))}</svg><b>${esc(c.name)}</b>` : `${ICONS[e.kind]}<b>${esc(chipText(e))}</b>`}</span>`;
+    return `<span class="${cls}${end - start < 3 ? " one" : ""}" style="grid-column:${start}/${end};grid-row:${lane + 1}${c ? `;--c:${cityColor(e.city!)}` : ""}">${c ? `<svg class="lm" viewBox="-2 -6 52 54">${landmarkArt(landmarkFor(c.name, c.lat ?? 0))}</svg><b>${esc(c.name)}</b>` : `${ICONS[e.kind]}<b>${esc(e.title)}</b>`}</span>`;
   });
   const cells = Array.from({ length: 7 }, (_, i) => {
     const day = addDays(from, i), on = events.filter((e) => e.day <= day && e.last >= day);
     const n = Number(day.slice(8)), name = n === 1 || day === first ? `<em>${month(day).slice(0, 3)}</em> ${n}` : String(n);
     if (day < first || day > last) return `<span class="cal-d out" style="grid-column:${i + 1}"><i>${name}</i></span>`;
-    const says = [fmtDate(day), ...on.map((e) => (e.kind === "hotel" ? `${e.out ? "check out of" : "check in to"} ${e.title}` : e.kind === "city" ? e.title : `${e.kind} ${e.title}`))].join(", ");
+    const says = [fmtDate(day), ...on.map((e) => (e.kind === "hotel" ? `${{ "Check in": "check in to", "Check out": "check out of", Staying: "staying at" }[hotelOn(e, day)]} ${e.title}` : e.kind === "city" ? e.title : `${e.kind} ${e.title}`))].join(", ");
     return `<button class="cal-d${day === chosen ? " on" : ""}" style="grid-column:${i + 1}" data-action="cal-day" data-day="${day}" aria-pressed="${day === chosen}" aria-label="${esc(says)}"><i>${name}</i></button>`;
   });
   return `<div class="cal-w" style="--n:${Math.max(3, lanes.length)}">${cells.join("")}<div class="cal-es" aria-hidden="true">${bars.join("")}</div></div>`;
 }
 
-function agenda(t: Trip, day: string, events: CalEvent[], base: string): string {
+function agenda(t: Trip, day: string, events: CalBar[], base: string): string {
   const on = events.filter((e) => e.day <= day && e.last >= day);
   const city = on.filter((e) => e.kind === "city"), rest = on.filter((e) => e.kind !== "city");
-  const row = (e: CalEvent) => {
+  const row = (e: CalBar) => {
     const landing = e.flight && day === e.last && e.last !== e.day, during = e.flight && day > e.day && day < e.last;
     const time = landing ? e.endTime : during ? undefined : e.time;
-    const top = e.kind === "hotel" ? (e.out ? "Check out" : "Check in") : [landing ? "Arrives" : during ? "On the way" : "Departs", time === undefined ? "" : clock(time)].filter(Boolean).join(" ");
+    const top = e.kind === "hotel" ? hotelOn(e, day) : [landing ? "Arrives" : during ? "On the way" : "Departs", time === undefined ? "" : clock(time)].filter(Boolean).join(" ");
     const [a, b] = e.stay ?? ["", ""], n = pos(a || day, b || day), w = e.flight && rideText(t, e.flight);
     const long = w ? [w.arrives ? `${w.departs} → ${w.arrives}` : w.departs, w.takes].filter(Boolean).join(" · ") : a && b ? `${fmtDate(a)} – ${fmtDate(b)} · ${n} night${n === 1 ? "" : "s"}` : "";
     const sub = [e.detail, e.who.join(", "), e.together ? "Traveling together" : ""].filter(Boolean).join(" · ");
@@ -61,7 +60,7 @@ function agenda(t: Trip, day: string, events: CalEvent[], base: string): string 
 /** The trip's weeks, and what's on for the day that's picked. */
 export function calendarTab(d: AppData, t: Trip, base: string, picked: string, ro = false): string {
   if (!t.startDate) return `<div class="empty card"><h2>No dates yet</h2><p class="muted">The calendar shows up once the trip has dates.</p>${ro ? "" : `<a class="btn" href="${base}/edit">Set dates</a>`}</div>`;
-  const { events, undated } = tripEvents(d, t), [first, last] = calendarSpan(t, events);
+  const { events: planned, undated } = tripEvents(d, t), events = calendarBars(planned), [first, last] = calendarSpan(t, events);
   const chosen = picked >= first && picked <= last ? picked : t.startDate;
   const weeks: string[] = [];
   for (let w = addDays(first, -weekday(first)); w <= last; w = addDays(w, 7)) weeks.push(week(t, w, events, first, last, chosen));

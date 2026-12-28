@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calendarFile, calendarSpan, toUtc, tripEvents } from "../src/calendar";
+import { calendarBars, calendarFile, calendarSpan, toUtc, tripEvents } from "../src/calendar";
 import { merge } from "../src/merge";
 import type { FlightOption } from "../src/model";
 import { newFeedCode, sharedCopy } from "../src/share";
@@ -95,5 +95,22 @@ describe("calendar links", () => {
   it("escape what they show", () => {
     const { d, t } = make({ cities: [{ id: "s", name: "<img src=x>", nights: 3, plan: "<i>" }] });
     expect(calendarTab(d, t, "#/x", "2027-04-10")).not.toMatch(/<img|<i>\s*<\/p/);
+  });
+});
+
+describe("bars on the page", () => {
+  const bars = (over: object) => { const { d, t } = make({ flights: [], ...over }); return calendarBars(tripEvents(d, t).events).map((e) => `${e.title} ${e.halfStart ? "half " : ""}${e.day.slice(8)}-${e.last.slice(8)}${e.halfEnd ? " half" : ""}`); };
+  it("shares the day between two cities, and runs hotels from check-in to check-out", () => {
+    expect(bars({})).toEqual(["Seoul 10-13 half", "Inn 10-13", "Hong Kong half 13-15"]);
+  });
+  it("shares the day between two hotels, but not between rooms on the same dates", () => {
+    const h = (id: string, checkIn: string, checkOut: string) => ({ id, cityId: "s", name: id, checkIn, checkOut, booked: true });
+    expect(bars({ cities: [{ id: "s", name: "Seoul", nights: 5 }], hotels: [h("A", "2027-04-10", "2027-04-12"), h("B", "2027-04-12", "2027-04-15"), h("C", "2027-04-12", "2027-04-15")] })).toEqual(["Seoul 10-15", "A 10-12 half", "B half 12-15", "C half 12-15"]);
+  });
+  it("names both cities and the hotel on a shared day", () => {
+    const { d, t } = make(), card = (day: string) => calendarTab(d, t, "#/x", day).split('class="card cal-day"')[1]!;
+    expect(card("2027-04-13")).toMatch(/Seoul[\s\S]*Hong Kong[\s\S]*Check out/);
+    expect(card("2027-04-11")).toContain("Staying");
+    expect(calendarFile(d, t)).toContain("Check out: Inn");
   });
 });
