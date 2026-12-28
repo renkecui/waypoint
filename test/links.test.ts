@@ -2,11 +2,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { store as Store } from "../src/store";
 
 /* Firebase and the Worker, as far as calendar links need them. */
-const at = { offline: false, linksDown: false, tooOld: false, lostReply: false };
+const at = { offline: false, linksDown: false, tooOld: false, lostReply: false, sharesDown: false };
 const logins = new Set<string>();
 const docs = new Map<string, { json: string; version: string }>();
 const links = new Map<string, { uid: string; file: string }>();
 let log: string[] = [];
+let writes: string[] = []; // what the last save changed
 let hold: Promise<void> | null = null; // keeps calendar uploads waiting
 let versions = 0;
 
@@ -35,7 +36,10 @@ async function server(url: string, init: RequestInit = {}): Promise<Response> {
     if (!logins.has(uid)) return reply(400, { error: { message: "USER_NOT_FOUND" } });
     return reply(200, { id_token: `id-${uid}`, refresh_token: `re-${uid}`, expires_in: "3600" });
   }
+  if (url.includes("/members?")) return at.sharesDown ? reply(503, { error: { status: "UNAVAILABLE" } }) : reply(200, { documents: [{ name: "x/shares/abcdefghjk/members/bob" }] });
   if (url.endsWith("documents:commit")) {
+    log.push("save");
+    writes = JSON.parse(body).writes.map((w: any) => `${w.delete ? "delete" : "write"} ${(w.delete ?? w.update.name).split("/documents/")[1]}`);
     for (const w of JSON.parse(body).writes) {
       if (w.delete) docs.delete(w.delete.split("/").pop());
       else if (w.update.name.includes("/users/")) docs.set(who, { json: w.update.fields.json.stringValue, version: `v${++versions}` });
@@ -81,7 +85,7 @@ async function withLink(name = "ada") {
 }
 
 beforeEach(async () => {
-  Object.assign(at, { offline: false, linksDown: false, tooOld: false, lostReply: false });
+  Object.assign(at, { offline: false, linksDown: false, tooOld: false, lostReply: false, sharesDown: false });
   for (const x of [logins, docs, links, memory]) x.clear();
   log = [];
   hold = null;
@@ -230,7 +234,7 @@ describe("deleting the account", () => {
   it("takes links down before the login goes", async () => {
     await withLink();
     await store.deleteAccount();
-    expect(log).toEqual(["DELETE link", "delete login"]);
+    expect(log).toEqual(["DELETE link", "delete login", "save"]);
     expect([links.size, docs.size, logins.size, memory.size, store.user]).toEqual([0, 0, 0, 0, null]);
   });
   it("stops when a link can't be taken down", async () => {
@@ -248,6 +252,21 @@ describe("deleting the account", () => {
     at.linksDown = false;
     await store.deleteAccount();
     expect([links.size, logins.size, memory.size]).toEqual([0, 0, 0]);
+  });
+  it("also ends shared trips, after the calendar links, and keeps their codes used", async () => {
+    const c = await withLink();
+    await store.update((d) => void (d.trips[0]!.shareId = "abcdefghjk"));
+    await quiet();
+    log = [];
+    at.sharesDown = true;
+    await expect(store.deleteAccount()).rejects.toMatchObject({ code: "UNAVAILABLE" });
+    await quiet();
+    expect([logins.has("ada"), docs.has("ada"), links.has(c)]).toEqual([true, true, true]);
+    at.sharesDown = false;
+    log = [];
+    await store.deleteAccount();
+    expect(log).toEqual(["DELETE link", "delete login", "save"]);
+    expect(writes.sort()).toEqual(["delete invites/abcdefghjk", "delete shares/abcdefghjk", "delete shares/abcdefghjk/members/bob", "delete users/ada", "write codes/abcdefghjk"]);
   });
   it("includes links another device made", async () => {
     await withLink();
