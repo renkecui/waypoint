@@ -547,6 +547,9 @@ dialog#dlg:has(.share-b) { width: min(380px, calc(100vw - 24px)); }
 .people-in li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 12px; padding: 8px 0; }
 .who { display: grid; flex: 1 1 150px; min-width: 0; overflow-wrap: anywhere; }
 .who small { color: var(--ink-soft); }
+.who:has(.unverified) { flex-basis: 100%; }
+.unverified { margin: 6px 0; padding: 8px 10px; border-left: 3px solid var(--terra); border-radius: 6px; background: var(--paper); font-size: 13px; line-height: 1.4; }
+.unverified b { display: block; color: var(--terra); }
 .acts { display: inline-flex; gap: 8px; }
 .people-in .acts .btn { min-height: 36px; padding: 6px 14px; font-size: 13px; }
 
