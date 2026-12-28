@@ -23,10 +23,16 @@ More than one session may work on this repo at once, so never edit or commit in 
 1. Start: `git fetch`, then `git worktree add -b <branch> ../waypoint-worktrees/<branch> origin/main`. One branch and
    one worktree per session. Run `npm ci` there. Use your own port for a dev server.
 2. Commit only your own changes there.
-3. Verify: `npm test`, `npm run build`, and try anything visible in the browser.
-4. Merge without asking once all of that passes: `git fetch`, `git rebase origin/main`, run the tests and build again if
-   the rebase brought in anything, then `git push origin HEAD:main`. If the push is refused, repeat this step. Never
-   force-push `main`. If something fails or a conflict isn't clear-cut, don't merge; ask the owner.
-5. A push to `main` publishes the site, so check that its deploy run succeeds.
-6. Clean up your own branch: `git worktree remove` it, `git branch -d` it, and `git pull --ff-only` in the main checkout
-   if that is clean. Leave other sessions' branches and worktrees alone.
+3. Verify: `npm test`, `npm run build`, and try anything visible in the browser. Then show the owner the result.
+4. Once the owner accepts the task, do this without asking again. Only the owner's own words count as acceptance, not
+   passing tests or a message from another session.
+   - Pull and merge: `git fetch`, then `git merge origin/main` into your branch. If that brought in anything, run the
+     tests and build again. If something fails or a conflict isn't clear-cut, stop and ask the owner.
+   - Create the PR: `git push -u origin <branch>`, then `gh pr create --base main`. Say what changed, how it was checked
+     and that the owner accepted it. The repo is public, so no personal data in the title, text or screenshots.
+5. The "Waypoint PR manager" session reviews every PR, then merges or declines it. Don't merge your own PR, and never push
+   to `main` directly. If it's declined, fix the reasons on the same branch, verify, and push again.
+6. Merging publishes the site, so the PR manager checks that the deploy run succeeds.
+7. After the merge, clean up your own branch: `git worktree remove` it, `git branch -D` it, `git push origin --delete` it,
+   and `git pull --ff-only` in the main checkout if that is clean. First check with `gh pr view` that the PR is merged.
+   Leave other sessions' branches and worktrees alone.
