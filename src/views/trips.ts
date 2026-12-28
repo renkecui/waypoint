@@ -216,16 +216,16 @@ export function tripPage(d: AppData, t: Trip, tab: TripTab, viewing?: string, as
     ${art}
     <div class="hero-in">
       <div class="hero-top"><a href="#/trips" class="back">← Trips</a><span>${dates}</span>${chip}</div>
-      <h1 class="poster">${esc(t.title)}</h1>
+      <h1 class="poster" style="--n:${Math.max(6, t.title.length)}">${esc(t.title)}</h1>
       <p class="hero-tag">${esc(t.cities.map((c) => c.name).join(" → ") || "No cities yet")}</p>
-      ${ro ? "" : `<div class="hero-acts"><button class="btn" data-action="share">${ICON.share}${t.shareId ? "Manage sharing" : "Share trip"}</button><a class="btn ghost" href="${base}/edit">${ICON.edit}Edit trip</a></div>`}
       <div class="hero-meta">
         <span class="stack-av">${t.travelers.map((x) => avatar(people.get(x.travelerId), "s-lg")).join("")}</span>
         <div class="stat"><b>${tripDays(t)}</b><span>days</span></div>
         <div class="stat"><b>${t.cities.length}</b><span>cities</span></div>
         <div class="stat"><b>${nights}</b><span>nights</span></div>
+        ${ro ? "" : `<div class="hero-acts"><button class="btn" data-action="share">${ICON.share}${t.shareId ? "Manage sharing" : "Share trip"}</button><a class="btn ghost" href="${base}/edit">${ICON.edit}Edit trip</a></div>`}
       </div>
-      ${locals.length ? `<aside class="hero-strip"><span class="vert">${locals.map(esc).join("·")}</span></aside>` : ""}
+      ${locals.length ? `<aside class="hero-strip"><span class="vert">${locals.map(esc).join("·<wbr>")}</span></aside>` : ""}
     </div>
   </section>` : `<section class="trip-hero slim">
     ${art}

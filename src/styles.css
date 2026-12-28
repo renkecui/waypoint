@@ -77,27 +77,37 @@ code { font-size: .9em; background: var(--paper-2); padding: 1px 6px; border-rad
 .trip-card.add h2 { font: 600 26px var(--serif); margin: 8px 0; }
 .plus { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: var(--paper-2); font-size: 30px; color: var(--terra); }
 
-/* Trip hero, poster style */
-.trip-hero { position: relative; overflow: hidden; background: var(--paper-2); min-height: 480px; }
+/* Trip hero, poster style: a third of the screen */
+.trip-hero { position: relative; overflow: hidden; background: var(--paper-2); }
 .hero-art { position: absolute; inset: 0; }
 .hero-art svg { width: 100%; height: 100%; }
-.hero-in { position: relative; max-width: 1180px; margin: 0 auto; padding: 22px 24px 32px; min-height: 480px; display: flex; flex-direction: column; }
-.hero-top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 17px; font-weight: 600; border-bottom: 1.5px solid var(--ink); padding-bottom: 14px; padding-right: 92px; }
+.hero-in { position: relative; max-width: 1180px; margin: 0 auto; padding: 14px 116px 14px 24px; min-height: 33.34vh; min-height: 33.34svh; display: flex; flex-direction: column; gap: 8px; }
 /* On a plain background, so the mountains behind don't get in the way. */
-.hero-top > .back, .hero-top > span:not(.chip) { background: var(--card); border-radius: 12px; padding: 7px 14px; }
+.hero-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; }
+.hero-top > .back, .hero-top > span:not(.chip) { background: var(--card); border-radius: 10px; padding: 6px 12px; white-space: nowrap; }
 .hero-top .back { margin: 0; color: var(--ink); font-size: inherit; font-weight: inherit; }
 .hero-top .back:hover { color: var(--terra); }
-.hero-top span:last-child { margin-left: auto; }
-.poster { font: 800 clamp(64px, 13vw, 168px)/.9 var(--sans); letter-spacing: -.04em; text-transform: uppercase; margin-top: 18px; max-width: calc(100% - 92px); }
-/* On a plain background too, so the route reads over the mountains. */
-.hero-tag { font: 400 18px/1.4 var(--serif); width: fit-content; max-width: min(640px, 100%); margin: 16px 0 0; background: var(--card); border-radius: 12px; padding: 8px 14px; }
-.hero-meta { margin-top: auto; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.hero-meta .stat { background: var(--card); border-radius: 10px; padding: 8px 14px; display: flex; align-items: baseline; gap: 6px; }
-.hero-meta .stat b { font: 700 24px var(--sans); }
+.hero-top .chip { white-space: nowrap; }
+/* As large as the height allows, and small enough for the title (--n letters) to fit on a line. */
+.poster { font: 800 clamp(26px, min(20vh - 72px, (min(100vw, 1180px) - 150px) / (var(--n) * .66)), 120px)/.95 var(--sans); letter-spacing: -.04em; text-transform: uppercase; overflow-wrap: anywhere; margin: auto 0 0; }
+.hero-tag { font: 400 16px/1.35 var(--serif); width: fit-content; max-width: 100%; margin: 0; background: var(--card); border-radius: 10px; padding: 5px 12px; }
+.hero-meta { margin-top: auto; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.hero-meta .stat { background: var(--card); border-radius: 10px; padding: 5px 12px; display: flex; align-items: baseline; gap: 5px; }
+.hero-meta .stat b { font: 700 19px var(--sans); }
 .hero-meta .stat span { font-size: 13px; color: var(--ink-soft); }
-.hero-strip { position: absolute; right: 24px; top: 0; bottom: 0; width: 72px; background: var(--ink); color: var(--card); display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 22px 0; }
-.hero-strip .vert { font-size: 20px; }
-.hero-strip small { font-size: 9px; letter-spacing: .06em; text-align: center; opacity: .8; line-height: 1.5; }
+.hero-meta .av { width: 38px; height: 38px; font-size: 15px; }
+.hero-acts { display: flex; gap: 8px; margin-left: auto; }
+.hero-acts .btn { min-height: 40px; padding: 8px 16px; white-space: nowrap; }
+.hero-acts svg { width: 18px; height: 18px; }
+.hero-strip { position: absolute; right: 24px; top: 0; bottom: 0; width: 72px; background: var(--ink); color: var(--card); display: flex; align-items: center; justify-content: center; padding: 14px 0; }
+.hero-strip .vert { max-height: 100%; font-size: 15px; line-height: 1.7; letter-spacing: .1em; word-break: keep-all; }
+@media (max-width: 760px) {
+  .hero-in { padding: 10px 16px 12px; }
+  .hero-strip { display: none; }
+  .poster { font-size: clamp(26px, min(8vh, (100vw - 32px) / (var(--n) * .66)), 72px); }
+  .hero-tag { font-size: 14px; }
+}
+@media (max-width: 560px) { .hero-acts { width: 100%; } .hero-acts .btn { flex: 1; padding: 8px 12px; } }
 
 /* Sub tabs */
 .subtabs { position: sticky; top: 64px; z-index: 10; background: var(--paper); border-bottom: 1px solid var(--line); }
@@ -294,7 +304,7 @@ dialog#fd::backdrop { background: rgba(30, 50, 70, .5); backdrop-filter: blur(2p
 .fl:hover { border-color: var(--terra); }
 .fl b { font: 700 18px var(--sans); }
 .fl .p { font-weight: 700; text-align: right; }
-@media (max-width: 760px) { .fl { grid-template-columns: 1fr auto; } .hero-strip { display: none; } .hero-top, .poster { padding-right: 0; max-width: none; } }
+@media (max-width: 760px) { .fl { grid-template-columns: 1fr auto; } }
 
 /* ---------- Waypoint additions ---------- */
 .row-h { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
@@ -362,9 +372,6 @@ dialog#dlg::backdrop { background: rgba(30, 50, 70, .5); backdrop-filter: blur(2
 .trip-card.add { text-decoration: none; }
 .trip-card.add:hover { border-color: var(--terra); }
 .trip-body h2 { overflow-wrap: anywhere; }
-.poster { overflow-wrap: anywhere; font-size: clamp(48px, 10vw, 140px); }
-.hero-top a.back:last-child { margin-left: auto; }
-.hero-top span:last-child { margin-left: 0; }
 .br.bad .n small { color: #a3302a; }
 .grp .row-h { margin-bottom: 8px; }
 .grp .row-h h3 { margin: 0; }
@@ -404,7 +411,7 @@ body { overflow-wrap: break-word; -webkit-text-size-adjust: 100%; text-size-adju
 .pre, .todo li label span { overflow-wrap: anywhere; min-width: 0; }
 
 @media (max-width: 720px) {
-  .wrap, .hero-in { padding-left: 16px; padding-right: 16px; }
+  .wrap { padding-left: 16px; padding-right: 16px; }
   .page { padding: 28px 16px 64px; }
   .card { padding: 18px 16px; }
   .banner { margin: 12px 16px; }
@@ -426,8 +433,6 @@ body { overflow-wrap: break-word; -webkit-text-size-adjust: 100%; text-size-adju
   .subtabs a { padding: 6px 2px; font-size: 14px; text-align: center; }
   .tab-body { padding-top: 20px; }
 
-  .trip-hero, .hero-in { min-height: 400px; }
-  .hero-top { gap: 8px; font-size: 16px; }
 
   /* Forms */
   .arow.city-row { grid-template-columns: minmax(0, 1fr) 84px; }
@@ -489,12 +494,6 @@ body { overflow-wrap: break-word; -webkit-text-size-adjust: 100%; text-size-adju
 .or::before, .or::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
 
 /* ---------- sharing ---------- */
-.hero-acts { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0; }
-.hero-acts .btn { min-height: 44px; font-size: 15px; }
-.hero-acts svg { width: 18px; height: 18px; }
-.hero-top > .back { white-space: nowrap; }
-@media (max-width: 560px) { .hero-acts .btn { flex: 1; white-space: nowrap; padding: 11px 12px; } }
-.hero-top .chip { margin-left: auto; white-space: nowrap; }
 .sec { margin: 40px 0 14px; font: 600 24px var(--serif); }
 
 /* ---------- jump from the map to a city ---------- */
@@ -810,7 +809,6 @@ button.cal-d:hover { background: color-mix(in srgb, var(--paper-2) 50%, transpar
 .ride .tog { margin: 4px 0; }
 
 /* Slim trip banner, on every tab but the overview */
-.trip-hero.slim { min-height: 0; }
 .slim .hero-art { opacity: .45; }
 .slim .wrap { position: relative; display: flex; align-items: center; gap: 14px; min-height: 68px; padding-top: 10px; padding-bottom: 10px; }
 .slim .back { margin: 0; padding: 7px 14px; border-radius: 10px; background: var(--card); color: var(--ink); font-size: 15px; white-space: nowrap; }
