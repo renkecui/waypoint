@@ -347,7 +347,7 @@ function ticket(d: AppData, t: Trip, all: FlightOption[], title: string, ro: boo
       <div class="row"><span>Arrives</span><strong>${esc(w.arrives || "—")}</strong></div>
       ${w.takes ? `<div class="row"><span>Travel time</span><strong>${w.takes}</strong></div>` : ""}
       <p class="tk-air">${esc(o.label)} · ${stopsText(o)}</p>
-      ${some && !paid ? `<div class="row"><span>${some}</span></div>` : ""}
+      ${some && !paid ? `<div class="row"><span>${esc(some)}</span></div>` : ""}
       ${all.some((x) => x.points) ? `<div class="row"><span>Points</span><strong>${pointsText(t, all, fmtK)}</strong></div>` : ""}
       ${o.bookOn ? `<div class="row"><span>Book on</span><strong>${esc(o.bookOn)}</strong></div>` : ""}
       ${ro ? "" : `<button class="more" data-action="edit-flight" data-id="${esc(o.id)}">Edit</button>`}</div>
@@ -520,7 +520,7 @@ export function flightDetail(d: AppData, t: Trip, id: string, ro = false): strin
       <div class="seg${isTrain(o) ? " rail" : ""}"><b>${esc(o.to || "?")}</b><span class="muted">Arrives</span><span class="tm">${esc(w.arrives || "—")}</span></div>
       <dl class="kv">${w.takes ? `<dt>Travel time</dt><dd>${w.takes}</dd>` : ""}<dt>${isTrain(o) ? "Changes" : "Stops"}</dt><dd>${o.stops || stopsText(o)}</dd>${even ? `<dt>Price${n > 1 ? " each" : ""}</dt><dd>$${fmtNum(o.priceUsd)}</dd>` : on.map((x) => `<dt>${esc(namesOf(d, whoOf(t, x)))}</dt><dd>$${fmtNum(x.priceUsd)}</dd>`).join("")}${n > 1 ? `<dt>For ${n}</dt><dd>$${fmtNum(totalOf(t, on))}</dd>` : ""}${on.some((x) => x.points) ? `<dt>Points</dt><dd>${pointsText(t, on, fmtNum)}</dd>` : ""}${o.bookOn ? `<dt>Book on</dt><dd>${esc(o.bookOn)}</dd>` : ""}</dl>
       ${o.notes ? `<p class="pre small">${esc(o.notes)}</p>` : ""}
-      <label class="plane-l">${bookedBox(o, ro, "detail", paid)}<span>${paid ? "Booked" : bookedText(d, t, on) || "Booked"}</span></label>
+      <label class="plane-l">${bookedBox(o, ro, "detail", paid)}<span>${paid ? "Booked" : esc(bookedText(d, t, on)) || "Booked"}</span></label>
       ${ro ? "" : `<div class="form-foot"><button class="btn ghost" data-action="edit-flight" data-id="${esc(id)}">Edit</button>${on.some((x) => x.booked) || o.groupKey === OTHER ? "" : `<button class="btn ${locked ? "ghost" : ""}" data-action="lock" data-id="${esc(id)}">${locked ? "Unlock" : `Lock in this ${kindOf(o)}${both.length > 1 ? ` for ${esc(namesOf(d, crewOf(t, both)))}` : ""}`}</button>`}</div>`}
     </div>`;
 }
@@ -564,6 +564,10 @@ function whoSelect(d: AppData, t: Trip, m: Member): string {
   return `<label class="as"><span>Traveler</span><select data-action="member-as" data-share="${esc(t.shareId!)}" data-uid="${esc(m.uid)}">${opts.join("")}</select></label>`;
 }
 
+/** Shown to the owner before accepting someone who hasn't verified their email. */
+const unverified = (m: Member) =>
+  m.verified || m.confirmed ? "" : `<span class="unverified"><b>Email not verified</b> This person hasn't shown that the address is theirs. Check with them before you accept.</span>`;
+
 export function memberList(d: AppData, id: string, list: Member[]): string {
   if (!list.length) return `<p class="muted">No one has asked to join yet</p>`;
   const seen = (at: string) => (Number.isNaN(Date.parse(at)) ? "" : `Last opened ${new Date(at).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}`);
@@ -571,7 +575,7 @@ export function memberList(d: AppData, id: string, list: Member[]): string {
   if (!trip) return "";
   return `<ul>${[...list]
     .sort((a, b) => Number(a.confirmed) - Number(b.confirmed) || b.at.localeCompare(a.at))
-    .map((m) => `<li><span class="who"><b>${esc(m.email)}</b><small>${m.confirmed ? (isOn(d, m, trip) ? esc(seen(m.at)) : "Not on this trip, so can't see it") : `Wants to join${m.verified ? "" : " · email not verified"}`}</small>${whoSelect(d, trip, m)}</span>${memberActs(id, m)}</li>`)
+    .map((m) => `<li><span class="who"><b>${esc(m.email)}</b><small>${m.confirmed ? (isOn(d, m, trip) ? esc(seen(m.at)) : "Not on this trip, so can't see it") : "Wants to join"}</small>${unverified(m)}${whoSelect(d, trip, m)}</span>${memberActs(id, m)}</li>`)
     .join("")}</ul>`;
 }
 
@@ -580,7 +584,7 @@ export function requestList(d: AppData, asks: { trip: Trip; m: Member }[]): stri
   if (!asks.length) return `<p class="muted">No requests right now</p>`;
   return `<ul>${asks
     .map(({ trip, m }) => {
-      return `<li><span class="who"><b>${esc(m.email)}</b><span>Wants to join ${esc(trip.title)}</span>${m.verified ? "" : "<small>Email not verified</small>"}${whoSelect(d, trip, m)}</span>${memberActs(trip.shareId!, m)}</li>`;
+      return `<li><span class="who"><b>${esc(m.email)}</b><span>Wants to join ${esc(trip.title)}</span>${unverified(m)}${whoSelect(d, trip, m)}</span>${memberActs(trip.shareId!, m)}</li>`;
     })
     .join("")}</ul>`;
 }

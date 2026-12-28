@@ -42,6 +42,8 @@ The site is public, but trips are not:
   one-time check that the answer belongs to the login this tab started.
 - Email login goes straight to Firebase. The password isn't kept. Each device stays logged in
   with a token in local storage until you log out.
+- New email accounts get a link to verify their address, and the Account page can send it again. Whoever
+  accepts a request to join sees when the person's email isn't verified.
 - The browser keeps a copy of your data while you're logged in, so edits made offline are
   saved later. Logging out removes it. Browser storage is shared by every page on the same
   origin (on GitHub Pages, all of the owner's project sites).
