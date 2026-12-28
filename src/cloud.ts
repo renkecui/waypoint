@@ -52,12 +52,15 @@ const post = (method: string, body: object) =>
 
 let idToken = "";
 let expires = 0;
+/** Goes up at each logout, so a token that arrives afterwards isn't kept for the next person. */
+let logins = 0;
 
 function keep(token: string, seconds: unknown) {
   idToken = token;
   expires = Date.now() + (Number(seconds) - 60) * 1000;
 }
 export function dropToken() {
+  logins++;
   idToken = "";
   expires = 0;
 }
@@ -77,17 +80,36 @@ export const logInWithGoogle = (r: { token: string; nonce: string }) =>
     requestUri: location.origin,
   });
 export const sendReset = (email: string) => post("sendOobCode", { requestType: "PASSWORD_RESET", email });
+/** Emails a link that proves the address is theirs. */
+export const sendVerification = async (s: Session) => post("sendOobCode", { requestType: "VERIFY_EMAIL", idToken: await token(s) });
 
-async function token(s: Session): Promise<string> {
-  if (idToken && Date.now() < expires) return idToken;
+/** `fresh`: get a new one even if the last still works, because what it says may have changed. */
+async function token(s: Session, fresh = false): Promise<string> {
+  if (!fresh && idToken && Date.now() < expires) return idToken;
+  const login = logins;
   const r = await call(`${TOKEN}?key=${key}`, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: s.refresh }).toString(),
   });
-  keep(r.id_token, r.expires_in);
+  if (login === logins) keep(r.id_token, r.expires_in);
   s.refresh = r.refresh_token;
-  return idToken;
+  return r.id_token;
+}
+
+interface Claims { email: string; email_verified?: boolean; firebase?: { sign_in_provider?: string } }
+function claims(t: string): Claims {
+  const part = t.split(".")[1]!.replace(/-/g, "+").replace(/_/g, "/");
+  return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(part), (c) => c.charCodeAt(0))));
+}
+
+/** "google": Google already checked the address. */
+export type EmailState = "unverified" | "verified" | "google";
+/** Whether the account's email is verified. The login token says so, but an older one doesn't know about a link opened since. */
+export async function emailState(s: Session): Promise<EmailState> {
+  let c = claims(await token(s));
+  if (!c.email_verified) c = claims(await token(s, true));
+  return !c.email_verified ? "unverified" : c.firebase?.sign_in_provider === "google.com" ? "google" : "verified";
 }
 
 /** True when the saved login no longer works and the user has to log in again. */
@@ -162,13 +184,15 @@ export async function readMembership(s: Session, id: string): Promise<Member | n
 
 const NOW = [{ fieldPath: "at", setToServerValue: "REQUEST_TIME" }];
 
-/** Asks to join a trip as one of its travelers. */
-export async function join(s: Session, id: string, traveler: string) {
+/**
+ * Asks to join a trip as one of its travelers. Asking again puts an accepted person back to waiting, so
+ * pass the `version` that was still waiting to send only if the owner hasn't answered since.
+ */
+export async function join(s: Session, id: string, traveler: string, version?: string) {
   // The rules compare these with the login token, so take them from there.
-  const part = (await token(s)).split(".")[1]!.replace(/-/g, "+").replace(/_/g, "/");
-  const t = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(part), (c) => c.charCodeAt(0)))) as { email: string; email_verified?: boolean };
+  const t = claims(await token(s));
   const fields = { email: { stringValue: t.email }, verified: { booleanValue: t.email_verified === true }, traveler: { stringValue: traveler }, status: { stringValue: "pending" } };
-  await commit(s, [{ update: { name: memberName(id, s.uid), fields }, updateTransforms: NOW }]);
+  await commit(s, [{ update: { name: memberName(id, s.uid), fields }, updateTransforms: NOW, ...(version ? { currentDocument: { updateTime: version } } : {}) }]);
 }
 
 /** Notes that this account just opened the trip. */

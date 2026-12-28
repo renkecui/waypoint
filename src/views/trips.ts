@@ -564,6 +564,10 @@ function whoSelect(d: AppData, t: Trip, m: Member): string {
   return `<label class="as"><span>Traveler</span><select data-action="member-as" data-share="${esc(t.shareId!)}" data-uid="${esc(m.uid)}">${opts.join("")}</select></label>`;
 }
 
+/** Shown to the owner before accepting someone who hasn't verified their email. */
+const unverified = (m: Member) =>
+  m.verified || m.confirmed ? "" : `<span class="unverified"><b>Email not verified</b> This person hasn't shown that the address is theirs. Check with them before you accept.</span>`;
+
 export function memberList(d: AppData, id: string, list: Member[]): string {
   if (!list.length) return `<p class="muted">No one has asked to join yet</p>`;
   const seen = (at: string) => (Number.isNaN(Date.parse(at)) ? "" : `Last opened ${new Date(at).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}`);
@@ -571,7 +575,7 @@ export function memberList(d: AppData, id: string, list: Member[]): string {
   if (!trip) return "";
   return `<ul>${[...list]
     .sort((a, b) => Number(a.confirmed) - Number(b.confirmed) || b.at.localeCompare(a.at))
-    .map((m) => `<li><span class="who"><b>${esc(m.email)}</b><small>${m.confirmed ? (isOn(d, m, trip) ? esc(seen(m.at)) : "Not on this trip, so can't see it") : `Wants to join${m.verified ? "" : " · email not verified"}`}</small>${whoSelect(d, trip, m)}</span>${memberActs(id, m)}</li>`)
+    .map((m) => `<li><span class="who"><b>${esc(m.email)}</b><small>${m.confirmed ? (isOn(d, m, trip) ? esc(seen(m.at)) : "Not on this trip, so can't see it") : "Wants to join"}</small>${unverified(m)}${whoSelect(d, trip, m)}</span>${memberActs(id, m)}</li>`)
     .join("")}</ul>`;
 }
 
@@ -580,7 +584,7 @@ export function requestList(d: AppData, asks: { trip: Trip; m: Member }[]): stri
   if (!asks.length) return `<p class="muted">No requests right now</p>`;
   return `<ul>${asks
     .map(({ trip, m }) => {
-      return `<li><span class="who"><b>${esc(m.email)}</b><span>Wants to join ${esc(trip.title)}</span>${m.verified ? "" : "<small>Email not verified</small>"}${whoSelect(d, trip, m)}</span>${memberActs(trip.shareId!, m)}</li>`;
+      return `<li><span class="who"><b>${esc(m.email)}</b><span>Wants to join ${esc(trip.title)}</span>${unverified(m)}${whoSelect(d, trip, m)}</span>${memberActs(trip.shareId!, m)}</li>`;
     })
     .join("")}</ul>`;
 }
