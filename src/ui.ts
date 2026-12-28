@@ -87,6 +87,3 @@ export function download(name: string, text: string, type = "application/json") 
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-
-/** Where to scroll after changing tabs. Banner scrolled away: it stays away, at the same depth. Banner showing: the top of the content, just under the tab bar. */
-export const keepTabs = (y: number, from: number, to: number) => (y >= from ? y - from + to : to);

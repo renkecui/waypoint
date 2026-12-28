@@ -10,7 +10,7 @@ import { finishGoogle, startGoogle } from "./google";
 import { sampleData } from "./data/sample";
 import { admit, memberName, newPerson, newShareId, shareCode, shareLink, sharePath } from "./share";
 import { store } from "./store";
-import { keepTabs, download, $, uid } from "./ui";
+import { download, $, uid } from "./ui";
 import { accountPage, loginPage, STATUS, type LoginMode } from "./views/account";
 import { hasPlace, mapUrl, MAX_PLACES, readLink, readPasted, readSavedFile, type Saved } from "./places";
 import { cityPage, importForm, placeForm, readPlaceForm, readReview, reviewForm, sortSaved, type Draft } from "./views/city";
@@ -983,9 +983,10 @@ addEventListener("hashchange", () => {
   keepBar = false;
   const to = tabsAt();
   if (!to) return;
-  scrollTo({ top: keepTabs(y, from.sticks, to.sticks), behavior: "instant" });
+  scrollTo({ top: 0, behavior: "instant" });
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  if (y < from.sticks) hideBanner(from.sticks - y);
+  const by = Math.max(0, from.sticks - y) - to.sticks;
+  if (Math.abs(by) > 1) resizeBanner(by);
   cascade();
 });
 
@@ -1011,11 +1012,11 @@ function swapTab(html: string): boolean {
 
 const EASE = "cubic-bezier(.3, 0, .2, 1)";
 
-/** Slides the banner up out of view, the tab bar with it, instead of jumping. `by`: how much of it was showing. */
-function hideBanner(by: number) {
+/** Grows or shrinks the banner, the tab bar moving with it, instead of jumping. `by`: how much more of it was showing before. */
+function resizeBanner(by: number) {
   const hero = document.querySelector<HTMLElement>(".trip-hero")!, h = hero.offsetHeight, root = document.documentElement;
   root.classList.add("resizing"); // or the browser scrolls to make up for the change
-  const slide = hero.animate([{ height: `${h + by}px`, paddingTop: `${by}px` }, { height: `${h}px`, paddingTop: 0 }], { duration: 600, easing: EASE });
+  const slide = hero.animate([{ height: `${Math.max(0, h + by)}px`, minHeight: 0 }, { height: `${h}px`, minHeight: 0 }], { duration: 600, easing: EASE });
   slide.onfinish = slide.oncancel = () => root.classList.remove("resizing");
 }
 
