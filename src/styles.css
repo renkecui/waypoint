@@ -828,17 +828,7 @@ button.cal-d:hover { background: color-mix(in srgb, var(--paper-2) 50%, transpar
   .slim-when { font-size: 14px; }
 }
 
-/* Changing tabs: the banner grows or shrinks, the tab bar glides with it and the content fades */
-.tab-change .trip-hero { view-transition-name: trip-hero; }
-.tab-change .subtabs { view-transition-name: trip-tabs; }
-.tab-change .top { view-transition-name: top-bar; }
-.tab-change .chat-open { view-transition-name: chat-open; }
-.tab-change .chat-box { view-transition-name: chat-box; }
-::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation-duration: .32s; animation-timing-function: cubic-bezier(.3, 0, .2, 1); }
-::view-transition { background: var(--paper); }
-::view-transition-group(trip-hero) { overflow: clip; background: var(--paper-2); }
-/* One after the other, so the old and new text don't show through each other. */
-::view-transition-old(root), ::view-transition-old(trip-hero) { animation-duration: .12s; }
-::view-transition-new(root), ::view-transition-new(trip-hero) { animation-duration: .2s; animation-delay: .12s; animation-fill-mode: both; }
-::view-transition-group(trip-tabs) { z-index: 1; }
-::view-transition-group(top-bar), ::view-transition-group(chat-open), ::view-transition-group(chat-box) { z-index: 2; }
+/* Changing tabs: the scroll position stays put while the banner grows or shrinks (main.ts) */
+.resizing { overflow-anchor: none; }
+.slim .hero-art { transition: opacity .6s; }
+@starting-style { .slim .hero-art { opacity: 1; } }

@@ -123,7 +123,7 @@ function renderPage(): void {
   }
   const old = store.oldData()
     ? `<div class="banner" role="note"><span>This browser has trips from before you had an account.</span> <button class="btn" data-action="add-old">Add to my account</button> <button class="btn ghost" data-action="drop-old">Delete them</button></div>` : "";
-  app.innerHTML = old + html;
+  if (!keepBar || !swapTab(old + html)) app.innerHTML = old + html;
   document.title = `${title} · Waypoint`;
   updateNightsSum();
 }
@@ -953,22 +953,64 @@ setInterval(() => {
 }, 30_000);
 addEventListener("hashchange", () => {
   if (dlg.open) dlg.close();
-  const show = () => {
-    const from = tabsAt(), y = scrollY;
-    render();
-    const to = tabsAt();
-    scrollTo({ top: from && to && from.trip === to.trip ? keepTabs(y, from.sticks, to.sticks) : 0, behavior: "instant" });
-  };
   const base = tabsAt()?.trip.replace(/\/overview$/, ""), [path, tab, more] = [location.hash.slice(0, base?.length), ...location.hash.slice(base?.length).split("/").slice(1)];
-  const between = !!base && path === base && !more && (!tab || TRIP_TABS.some(([k]) => k === tab));
-  if (!between || !document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) return show();
-  // The browser fades between the two tabs while the banner grows or shrinks (styles.css).
-  document.documentElement.classList.add("tab-change");
-  const change = (changing = document.startViewTransition(show));
-  change.ready.catch(() => {}); // skipped, as when another tab is picked meanwhile
-  void change.finished.finally(() => changing === change && document.documentElement.classList.remove("tab-change"));
+  if (!base || path !== base || more || (tab && !TRIP_TABS.some(([k]) => k === tab))) {
+    render();
+    return scrollTo({ top: 0, behavior: "instant" });
+  }
+  const from = tabsAt()!, y = scrollY;
+  keepBar = true;
+  render();
+  keepBar = false;
+  const to = tabsAt();
+  if (!to) return;
+  scrollTo({ top: keepTabs(y, from.sticks, to.sticks), behavior: "instant" });
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  // While the tab bar isn't stuck to the top, the banner grows or shrinks from where the bar was.
+  if (y < from.sticks && from.sticks !== to.sticks) resizeBanner(from.sticks - y - (to.sticks - scrollY));
+  cascade();
 });
-let changing: ViewTransition | undefined;
+
+/** True while going from one of a trip's tabs to another: the header and the tab bar then stay as they are. */
+let keepBar = false;
+
+/** Puts in only what differs between two tabs of a trip: the content, and the banner when it changes size. */
+function swapTab(html: string): boolean {
+  const next = document.createElement("template");
+  next.innerHTML = html;
+  const part = (root: ParentNode, sel: string) => root.querySelector<HTMLElement>(sel);
+  const [hero, nav, body] = [".trip-hero", ".subtabs", ".tab-body"].map((x) => [part(app, x), part(next.content, x)] as const);
+  if (!hero![0] || !hero![1] || !nav![0] || !nav![1] || !body![0] || !body![1]) return false;
+  if (hero![0].className !== hero![1].className) hero![0].replaceWith(hero![1]);
+  body![0].replaceWith(body![1]);
+  const links = nav![1].querySelectorAll("a");
+  nav![0].querySelectorAll("a").forEach((a, i) => {
+    a.className = links[i]!.className;
+    links[i]!.hasAttribute("aria-current") ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current");
+  });
+  return true;
+}
+
+const EASE = "cubic-bezier(.3, 0, .2, 1)";
+
+/** `by`: how much taller than its new height the banner was. */
+function resizeBanner(by: number) {
+  const hero = document.querySelector<HTMLElement>(".trip-hero")!, h = hero.offsetHeight, root = document.documentElement;
+  root.classList.add("resizing"); // or the browser scrolls to make up for the change
+  const grow = hero.animate([{ height: `${Math.max(0, h + by)}px`, minHeight: 0 }, { height: `${h}px`, minHeight: 0 }], { duration: 600, easing: EASE });
+  grow.onfinish = grow.oncancel = () => root.classList.remove("resizing");
+}
+
+/** The new tab's cards rise into place one after another. */
+function cascade() {
+  const parts = (el: Element): Element[] => (el.matches(".tab-body, .ov, .cities, .cal-2, .people, .tickets, .groups, .two, .notes-side") ? [...el.children].flatMap(parts) : [el]);
+  const seen = parts(document.querySelector(".tab-body")!).filter((el) => {
+    const r = el.getBoundingClientRect();
+    return r.bottom > 0 && r.top < innerHeight + 480; // a shrinking banner brings more into view
+  });
+  seen.forEach((el, i) =>
+    el.animate([{ opacity: 0, transform: "translateY(24px)" }, { opacity: 1, transform: "none" }], { duration: 600, delay: Math.min(i, 7) * 140, easing: EASE, fill: "backwards" }));
+}
 
 /** On a trip's tabs: which trip, and how far down the page its tab bar starts sticking to the top. */
 function tabsAt() {
