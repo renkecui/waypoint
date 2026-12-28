@@ -30,7 +30,7 @@ The site is public, but trips are not:
 
 - Each account's data is one Firestore document. `firestore.rules` lets only that account
   read or change it. The owner of the Firebase project can still see stored data.
-- **Sharing:** a trip's link opens an invitation (`invites/{id}`, a random 6-character code; the
+- **Sharing:** a trip's link opens an invitation (`invites/{id}`, a random 10-character code; the
   title in the link is only a label) with
   only its title, dates and travelers' names. Someone who logs in can ask to join and say which
   traveler they are, or give their name if they aren't listed. The view-only copy of the trip
