@@ -1,7 +1,7 @@
 import { PROGRAMS, programById } from "../data/programs";
 import { AIRPORTS } from "../data/places";
 import type { AppData, LoyaltyAccount, Traveler } from "../model";
-import { esc, fmtNum, fmtRange, mask, PALETTE, today, uid, coverArt, seedOf, cityColor } from "../ui";
+import { byStart, esc, fmtNum, fmtRange, mask, PALETTE, today, uid, coverArt, seedOf, cityColor } from "../ui";
 import { traveler as cleanTraveler } from "../validate";
 
 export const initials = (name: string) =>
@@ -33,7 +33,7 @@ export function travelersList(d: AppData): string {
 }
 
 export function travelerProfile(d: AppData, p: Traveler): string {
-  const trips = d.trips.filter((t) => t.travelers.some((x) => x.travelerId === p.id));
+  const trips = d.trips.filter((t) => t.travelers.some((x) => x.travelerId === p.id)).sort(byStart);
   const sum = total(p);
   return `<section class="page">
     <a href="#/travelers" class="back">← Travelers</a>

@@ -6,7 +6,7 @@ import { payers } from "../costs";
 import { companions, crewOf, joined, lockedWith, wayOf, whoOf, type RideForm, type Way } from "../together";
 import { cityStays } from "../hotels";
 import type { AppData, FlightOption, Member, SharedTrip, Traveler, Trip, TripCity } from "../model";
-import { addDays, cityColor, coverArt, days, esc, fmtDate, fmtK, fmtNum, fmtRange, seedOf, uid, weekdays, today } from "../ui";
+import { byStart, cityColor, coverArt, days, esc, fmtDate, fmtK, fmtNum, fmtRange, seedOf, uid, weekdays, today } from "../ui";
 import { landmarkArt, landmarkFor } from "../landmarks";
 import { routeMap } from "../map";
 import { isNew, isOn, memberName, shareLink, sharePath, travelerId } from "../share";
@@ -47,13 +47,7 @@ const sharedCard = (x: SharedTrip, s?: Standing) => `<div class="shared-card"><a
 export function tripsList(d: AppData, standing: Map<string, Standing> = new Map()): string {
   const count = d.trips.length + d.shared.length;
   const people = byId(d);
-  return `<section class="page">
-    <header class="page-h row-h"><div><p class="kicker">Planner · ${count} trip${count === 1 ? "" : "s"}</p><h1 class="display">Trips</h1></div>
-      <a class="btn" href="#/trips/new">+ New trip</a></header>
-    <div class="trip-grid">
-      ${d.trips
-        .map(
-          (t) => `<a class="trip-card" href="#/trips/${esc(t.id)}">
+  const own = (t: Trip) => `<a class="trip-card" href="#/trips/${esc(t.id)}">
         <div class="trip-art">${coverArt(t.cities.map((_, i) => cityColor(i)), seedOf(t.id))}
           ${t.cities.some((c) => c.local) ? `<span class="vert">${t.cities.map((c) => esc(c.local ?? c.name)).join("·")}</span>` : ""}</div>
         <div class="trip-body">
@@ -62,10 +56,14 @@ export function tripsList(d: AppData, standing: Map<string, Standing> = new Map(
           <p class="muted">${esc(when(t))}</p>
           <div class="trip-foot"><span class="stack-av">${t.travelers.map((x) => avatar(people.get(x.travelerId))).join("")}</span>
           <span class="muted small">${esc(t.cities.map((c) => c.name).slice(0, 3).join(" · "))}${t.cities.length > 3 ? " …" : ""}</span></div>
-        </div></a>`,
-        )
-        .join("")}
-      ${d.shared.map((x) => sharedCard(x, standing.get(x.id))).join("")}
+        </div></a>`;
+  // Your trips and those shared with you, in one order.
+  const cards = [...d.trips.map((t) => ({ startDate: t.startDate, html: own(t) })), ...d.shared.map((x) => ({ startDate: x.startDate, html: sharedCard(x, standing.get(x.id)) }))].sort(byStart);
+  return `<section class="page">
+    <header class="page-h row-h"><div><p class="kicker">Planner · ${count} trip${count === 1 ? "" : "s"}</p><h1 class="display">Trips</h1></div>
+      <a class="btn" href="#/trips/new">+ New trip</a></header>
+    <div class="trip-grid">
+      ${cards.map((x) => x.html).join("")}
       ${count === 0 ? `<a class="trip-card add" href="#/trips/new"><span class="plus">+</span><h2>New trip</h2><p class="muted">Cities, dates and who's going</p></a>
       <div class="trip-card add"><h2>Try a sample trip</h2><p class="muted">Load a sample trip with two made-up travelers.</p><button class="btn ghost" data-action="load-sample">Load sample trip</button></div>` : ""}
     </div>
@@ -90,13 +88,15 @@ const travelerRow = (d: AppData, x?: { travelerId: string; departFrom: string; r
   <label class="w-s"><span>Returns to</span><input name="tt_to" list="airports" maxlength="3" pattern="[A-Za-z]{3}" placeholder="IAH" value="${esc(x?.returnTo ?? d.travelers[0]?.homeAirport ?? "")}"></label>
   <button type="button" class="icon" data-action="remove-row" aria-label="Remove traveler">✕</button>
 </div>`;
-export const travelerRowHtml = (d: AppData) => travelerRow(d);
+export const travelerRowHtml = (d: AppData, x?: Trip["travelers"][number]) => travelerRow(d, x);
 
-export function tripForm(d: AppData, t?: Trip): string {
+/** A new trip, or an existing trip's settings, which also hold its sharing. */
+export function tripForm(d: AppData, t?: Trip, saved = true): string {
   const mode = t && !t.startDate && t.durationDays ? "duration" : "dates";
   return `<section class="page narrow">
     <a href="${t ? `#/trips/${esc(t.id)}` : "#/trips"}" class="back">← ${t ? esc(t.title) : "Trips"}</a>
-    <h1 class="display">${t ? "Edit trip" : "New trip"}</h1>
+    <h1 class="display">${t ? "Trip settings" : "New trip"}</h1>
+    ${t ? shareCard(t, saved) : ""}
     <form id="trip-form" class="form" autocomplete="off" data-id="${esc(t?.id ?? "")}">
       <div class="card">
         <label><span>Trip name</span><input name="title" required maxlength="80" value="${esc(t?.title ?? "")}" placeholder="Spring in Japan"></label>
@@ -126,7 +126,7 @@ export function tripForm(d: AppData, t?: Trip): string {
           d.travelers.length
             ? `<div id="tt-rows">${(t?.travelers.length ? t.travelers : [undefined]).map((x) => travelerRow(d, x)).join("")}</div>
           <button type="button" class="btn ghost" data-action="add-tt">+ Add traveler</button>`
-            : `<p class="muted">Add traveler profiles first, then pick who's going. <a class="link" href="#/travelers/new">Add a traveler →</a></p>`
+            : `<div id="tt-rows"></div><p class="muted">Add traveler profiles first, then pick who's going. <a class="link" href="#/travelers/new">Add a traveler →</a></p>`
         }
       </div>
       <div class="card">
@@ -192,7 +192,7 @@ export function readTripForm(form: HTMLFormElement, existing?: Trip): Trip {
 
 const icon = (d: string) => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 export const ICON = {
-  share: icon(`<path d="M12 15V3M7.5 7.5 12 3l4.5 4.5M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/>`),
+  settings: icon(`<path d="M3 7h9M18 7h3M3 17h3M12 17h9"/><circle cx="15" cy="7" r="3"/><circle cx="9" cy="17" r="3"/>`),
   edit: icon(`<path d="M4 20l1-4.5L16.5 4a2 2 0 0 1 3 0l.5.5a2 2 0 0 1 0 3L8.5 19 4 20zM14.5 6l3.5 3.5"/>`),
 };
 
@@ -223,7 +223,7 @@ export function tripPage(d: AppData, t: Trip, tab: TripTab, viewing?: string, as
         <div class="stat"><b>${tripDays(t)}</b><span>days</span></div>
         <div class="stat"><b>${t.cities.length}</b><span>cities</span></div>
         <div class="stat"><b>${nights}</b><span>nights</span></div>
-        ${ro ? "" : `<div class="hero-acts"><button class="btn" data-action="share">${ICON.share}${t.shareId ? "Manage sharing" : "Share trip"}</button><a class="btn ghost" href="${base}/edit">${ICON.edit}Edit trip</a></div>`}
+        ${ro ? "" : `<div class="hero-acts"><a class="btn" href="${base}/edit">${ICON.settings}Trip settings</a></div>`}
       </div>
       ${locals.length ? `<aside class="hero-strip"><span class="vert">${locals.map(esc).join("·<wbr>")}</span></aside>` : ""}
     </div>
@@ -250,7 +250,6 @@ function overview(t: Trip, ro: boolean, base: string): string {
     <aside class="card ov-side" aria-label="Nights in each city">
       <p class="kicker">Nights</p>
       <div class="tl">${t.cities.map((c, i) => `<button type="button" data-action="go-city" data-n="${i + 1}" style="--c:${cityColor(i)}"><b>${esc(c.name)}</b><small>${c.nights}n <i aria-hidden="true">›</i></small></button>`).join("")}</div>
-      <p class="muted small" style="margin-top:14px">${t.cities.reduce((n, c) => n + c.nights, 0)} nights${t.startDate && t.endDate ? ` planned · ${days(t.startDate, t.endDate) - 1 - t.arriveOffsetDays} available from ${fmtDate(addDays(t.startDate, t.arriveOffsetDays))}` : ""}</p>
     </aside>
   </div>
   <div class="cities">${stays
@@ -598,17 +597,17 @@ export function invitePage(invite: AppData, me: Member | null): string {
     </form></div></section>`;
 }
 
-export function shareDialog(t: Trip, saved: boolean): string {
+/** Sharing in a trip's settings. It takes effect right away, so it sits outside the form and its Save. */
+export function shareCard(t: Trip, saved: boolean): string {
   const link = t.shareId ? shareLink(t.title, t.shareId) : "";
-  return `<div class="fd-h"><h3>Share trip</h3><button class="x" data-action="close" aria-label="Close">✕</button></div>
-    <div class="fd-b form share-b">${
+  return `<section class="card form share-b" id="sharing" aria-label="Sharing"><p class="kicker">Sharing</p>${
       link
         ? `${saved ? "" : `<p class="err">Not saved yet. The link works once you're back online.</p>`}<input id="share-link" readonly data-action="share-copy" title="Copy link" aria-label="Link, press to copy" value="${esc(link)}">
       <button class="btn" data-action="share-copy">Copy link</button>
       <button class="btn danger" data-action="share-off">Stop sharing</button>
       <div class="people-in"><h4>People</h4><div id="members" aria-live="polite"><p class="muted">Loading…</p></div></div>`
         : `<button class="btn" data-action="share-on">Create link</button>`
-    }</div>`;
+    }</section>`;
 }
 
 export type { Traveler };

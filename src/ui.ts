@@ -87,3 +87,6 @@ export function download(name: string, text: string, type = "application/json") 
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+/** Earliest start first; trips without dates go last. */
+export const byStart = (a: { startDate: string }, b: { startDate: string }) => (a.startDate || "9999").localeCompare(b.startDate || "9999");
