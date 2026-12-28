@@ -87,3 +87,6 @@ export function download(name: string, text: string, type = "application/json") 
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+/** Where to scroll after changing tabs, so the tab bar stays put though the banner above it changed height. */
+export const keepTabs = (y: number, from: number, to: number) => (y >= from ? y - from + to : Math.min(y, to));

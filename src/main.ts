@@ -10,7 +10,7 @@ import { finishGoogle, startGoogle } from "./google";
 import { sampleData } from "./data/sample";
 import { admit, memberName, newPerson, newShareId, shareCode, shareLink, sharePath } from "./share";
 import { store } from "./store";
-import { download, $, uid } from "./ui";
+import { keepTabs, download, $, uid } from "./ui";
 import { accountPage, loginPage, STATUS, type LoginMode } from "./views/account";
 import { hasPlace, mapUrl, MAX_PLACES, readLink, readPasted, readSavedFile, type Saved } from "./places";
 import { cityPage, importForm, placeForm, readPlaceForm, readReview, reviewForm, sortSaved, type Draft } from "./views/city";
@@ -953,9 +953,17 @@ setInterval(() => {
 }, 30_000);
 addEventListener("hashchange", () => {
   if (dlg.open) dlg.close();
+  const from = tabsAt(), y = scrollY;
   render();
-  scrollTo(0, 0);
+  const to = tabsAt();
+  scrollTo({ top: from && to && from.trip === to.trip ? keepTabs(y, from.sticks, to.sticks) : 0, behavior: "instant" });
 });
+
+/** On a trip's tabs: which trip, and how far down the page its tab bar starts sticking to the top. */
+function tabsAt() {
+  const hero = document.querySelector(".trip-hero"), trip = document.querySelector(".subtabs a")?.getAttribute("href");
+  return hero && trip ? { trip, sticks: hero.getBoundingClientRect().bottom + scrollY - document.querySelector<HTMLElement>(".top")!.offsetHeight } : null;
+}
 
 const back = await finishGoogle();
 if (back && "token" in back) {
