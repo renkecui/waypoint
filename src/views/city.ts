@@ -1,5 +1,5 @@
 import { rideText } from "../calendar";
-import { landmarkArt, landmarkFor } from "../landmarks";
+import { cityScene } from "../scenes";
 import type { AppData, Place, Trip, TripCity } from "../model";
 import { bookedNights, byCheckIn, cityStays } from "../hotels";
 import { hasPlace, kindFor, mapLinks, mapUrl, readLink, ridesFor, cityFor, type Saved, type Spot } from "../places";
@@ -38,7 +38,7 @@ export function cityCounts(t: Trip, id: string): string {
 /** Everything about one stop. */
 export function cityPage(d: AppData, t: Trip, c: TripCity, viewing?: string): string {
   const ro = !!viewing, base = tripBase(t, viewing), i = t.cities.indexOf(c), { a, b } = cityStays(t)[i]!;
-  const names = new Map(d.travelers.map((p) => [p.id, p.name]));
+  const names = new Map(d.travelers.map((p) => [p.id, p.name])), scene = cityScene(c.name, c.lat ?? 0); // the banner is the color of its sky
   const link = (x: TripCity | undefined, label: (n: string) => string) => (x ? `<a class="back" href="${base}/city/${esc(x.id)}">${label(esc(x.name))}</a>` : "<span></span>");
   const add = (action: string, label: string, more = "") => (ro ? "" : `<button class="link sm" data-action="${action}" data-city="${esc(c.id)}" ${more}>${label}</button>`);
   const places = (kind: Place["kind"], title: string, none: string) => {
@@ -46,13 +46,12 @@ export function cityPage(d: AppData, t: Trip, c: TripCity, viewing?: string): st
     return `<section class="card grp"><div class="row-h"><h2>${title}</h2>${add("add-place", "+ Add place", `data-kind="${kind}" aria-label="Add to ${title}"`)}</div>${ps.length ? placeList(ps, c.name, ro) : `<p class="muted small">${none}</p>`}</section>`;
   };
   const hotels = t.hotels.filter((h) => h.cityId === c.id).sort(byCheckIn), rides = ridesFor(t, c), booked = bookedNights(t, c.id);
-  return `<section class="city-hero" style="--c:${cityColor(i)}"><div class="wrap">
+  return `<section class="city-hero" style="background:${/fill="(#\w+)"/.exec(scene)![1]}">${scene}<div class="wrap"><div class="city-name" style="--c:${cityColor(i)}">
       <a href="${base}" class="back">← ${esc(t.title)}</a>
       <h1 class="display">${esc(c.name)}</h1>
       <p>${c.local && c.local !== c.name ? `${esc(c.local)} · ` : ""}${a ? `${fmtDate(a)} – ${fmtDate(b)} · ` : ""}${c.nights} night${c.nights === 1 ? "" : "s"}</p>
       ${mapButtons({ name: c.name, lat: c.lat, lon: c.lon })}
-      <svg class="lm" viewBox="-2 -6 52 54" aria-hidden="true">${landmarkArt(landmarkFor(c.name, c.lat ?? 0))}</svg>
-    </div></section>
+    </div></div></section>
   ${tabsNav(base, "overview")}
   <div class="wrap tab-body">
     ${ro ? "" : `<p class="tab-acts">${IMPORT(c.id)}</p>`}

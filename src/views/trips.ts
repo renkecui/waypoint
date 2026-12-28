@@ -7,7 +7,7 @@ import { companions, crewOf, joined, lockedWith, wayOf, whoOf, type RideForm, ty
 import { cityStays } from "../hotels";
 import type { AppData, FlightOption, Member, SharedTrip, Traveler, Trip, TripCity } from "../model";
 import { byStart, cityColor, coverArt, days, esc, fmtDate, fmtK, fmtNum, fmtRange, seedOf, uid, weekdays, today } from "../ui";
-import { landmarkArt, landmarkFor } from "../landmarks";
+import { cityScene } from "../scenes";
 import { routeMap } from "../map";
 import { isNew, isOn, memberName, shareLink, sharePath, travelerId } from "../share";
 import { trip as cleanTrip } from "../validate";
@@ -264,7 +264,7 @@ function overview(t: Trip, ro: boolean, base: string): string {
   <div class="cities">${stays
     .map(
       ({ c, a, b }, i) => `<a class="city" href="${base}/city/${esc(c.id)}" id="city-${i + 1}" style="--c:${cityColor(i)}">
-      <div class="city-top"><span class="num">${String(i + 1).padStart(2, "0")}</span><span class="loc">${esc(c.local ?? c.name)}</span><svg class="lm" viewBox="-2 -6 52 54" aria-hidden="true">${landmarkArt(landmarkFor(c.name, c.lat ?? 0))}</svg></div>
+      <div class="city-top">${cityScene(c.name, c.lat ?? 0)}<span class="num">${String(i + 1).padStart(2, "0")}</span><span class="loc">${esc(c.local ?? c.name)}</span></div>
       <div class="city-in">
         <p class="kicker">${a ? `${fmtDate(a)} – ${fmtDate(b)} · ` : ""}${c.nights} night${c.nights === 1 ? "" : "s"}</p>
         <h3>${esc(c.name)}</h3>
