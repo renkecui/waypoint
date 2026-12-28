@@ -107,6 +107,11 @@ describe("bars on the page", () => {
     const h = (id: string, checkIn: string, checkOut: string) => ({ id, cityId: "s", name: id, checkIn, checkOut, booked: true });
     expect(bars({ cities: [{ id: "s", name: "Seoul", nights: 5 }], hotels: [h("A", "2027-04-10", "2027-04-12"), h("B", "2027-04-12", "2027-04-15"), h("C", "2027-04-12", "2027-04-15")] })).toEqual(["Seoul 10-15", "A 10-12 half", "B half 12-15", "C half 12-15"]);
   });
+  it("opens on day 1, or on today during the trip", () => {
+    const { d, t } = make(), on = (now: string, picked = "") => calendarTab(d, t, "#/x", picked, false, now).match(/data-day="([^"]+)" aria-pressed="true"/)![1];
+    expect(["2026-12-28", "2027-04-09", "2027-04-12", "2027-04-16", "2027-04-17"].map((x) => on(x))).toEqual(["2027-04-09", "2027-04-09", "2027-04-12", "2027-04-16", "2027-04-09"]);
+    expect(on("2027-04-12", "2027-04-14")).toBe("2027-04-14");
+  });
   it("names both cities and the hotel on a shared day", () => {
     const { d, t } = make(), card = (day: string) => calendarTab(d, t, "#/x", day).split('class="card cal-day"')[1]!;
     expect(card("2027-04-13")).toMatch(/Seoul[\s\S]*Hong Kong[\s\S]*Check out/);

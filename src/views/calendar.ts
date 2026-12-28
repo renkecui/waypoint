@@ -57,11 +57,17 @@ function agenda(t: Trip, day: string, events: CalBar[], base: string): string {
     ${rest.length ? `<ul>${rest.map(row).join("")}</ul>` : city.length ? "" : `<p class="muted">Nothing planned</p>`}</aside>`;
 }
 
-/** The trip's weeks, and what's on for the day that's picked. */
-export function calendarTab(d: AppData, t: Trip, base: string, picked: string, ro = false): string {
+/** Today where the person is; `today()` in ui.ts is the date in UTC. */
+const hereToday = () => {
+  const n = new Date();
+  return new Date(Date.UTC(n.getFullYear(), n.getMonth(), n.getDate())).toISOString().slice(0, 10);
+};
+
+/** The trip's weeks, and what's on for the day that's picked: at first today during the trip, otherwise its first day. */
+export function calendarTab(d: AppData, t: Trip, base: string, picked: string, ro = false, now = hereToday()): string {
   if (!t.startDate) return `<div class="empty card"><h2>No dates yet</h2><p class="muted">The calendar shows up once the trip has dates.</p>${ro ? "" : `<a class="btn" href="${base}/edit">Set dates</a>`}</div>`;
   const { events: planned, undated } = tripEvents(d, t), events = calendarBars(planned), [first, last] = calendarSpan(t, events);
-  const chosen = picked >= first && picked <= last ? picked : t.startDate;
+  const chosen = picked >= first && picked <= last ? picked : now > t.startDate && now <= (t.endDate || last) ? now : t.startDate;
   const weeks: string[] = [];
   for (let w = addDays(first, -weekday(first)); w <= last; w = addDays(w, 7)) weeks.push(week(t, w, events, first, last, chosen));
   const y = (iso: string) => iso.slice(0, 4), name = first.slice(0, 7) === last.slice(0, 7) ? `${month(first)} ${y(first)}` : `${month(first)}${y(first) === y(last) ? "" : ` ${y(first)}`} – ${month(last)} ${y(last)}`;

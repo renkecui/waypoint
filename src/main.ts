@@ -956,8 +956,12 @@ setInterval(() => {
   const waiting = route()[0] === "shared" && !shared.data;
   if (!document.hidden && store.user && (waiting || d().trips.some((t) => t.shareId))) checkShares();
 }, 30_000);
+/** The calendar opens on its usual day, not the one picked last time. */
+const forgetDays = () => Object.keys(sessionStorage).forEach((k) => k.startsWith("waypoint:day:") && sessionStorage.removeItem(k));
+forgetDays();
 addEventListener("hashchange", () => {
   if (dlg.open) dlg.close();
+  forgetDays();
   const base = tabsAt()?.trip.replace(/\/overview$/, ""), [path, tab, more] = [location.hash.slice(0, base?.length), ...location.hash.slice(base?.length).split("/").slice(1)];
   if (!base || path !== base || more || (tab && !TRIP_TABS.some(([k]) => k === tab))) {
     render();
