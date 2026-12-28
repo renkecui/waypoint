@@ -41,6 +41,8 @@ class Store {
   data: AppData = emptyData();
   user: cloud.Session | null = null;
   status: Status = "synced";
+  /** Whether the account's email is verified; null until known. */
+  email: cloud.EmailState | null = null;
   /** False until this device has something to show: its own copy or the account's. */
   ready = false;
   private base: AppData = emptyData();
@@ -95,6 +97,7 @@ class Store {
   }
 
   private reset() {
+    this.email = null;
     this.data = emptyData();
     this.base = emptyData();
     this.version = null;
@@ -110,6 +113,19 @@ class Store {
   async logInWithGoogle(r: { token: string; nonce: string }) {
     this.start(await cloud.logInWithGoogle(r));
     await this.running;
+  }
+
+  /** Emails a link to verify the address, unless that has been done. */
+  async sendVerification() {
+    await this.checkEmail();
+    if (this.user && this.email !== "verified" && this.email !== "google") await cloud.sendVerification(this.user);
+  }
+  /** Notices when the link in that email has been opened, here or on another device. */
+  async checkEmail() {
+    const who = this.user;
+    if (!who || this.email === "verified" || this.email === "google") return;
+    const now = await cloud.emailState(who).catch(() => null); // tried again later
+    if (now && this.user === who) this.email = now;
   }
 
   /** Ends the login here and removes this browser's copy. Only links still to be taken down are remembered. */
@@ -430,6 +446,9 @@ class Store {
   async membership(id: string): Promise<Member | null | undefined> {
     const [json, me] = await Promise.all([cloud.readInvite(this.user!, id), cloud.readMembership(this.user!, id)]);
     if (!json) return undefined;
+    // They verified their email after asking, so ask again to tell the owner. Never once accepted: that would undo it.
+    if (me && !me.confirmed && !me.verified && (this.email === "verified" || this.email === "google"))
+      await cloud.join(this.user!, id, me.traveler, me.version).catch(() => {}); // the owner just answered, or it's tried again later
     // Someone taken off the trip has to ask again.
     return me?.confirmed && !isOn(readShared(json), me) ? null : me;
   }
