@@ -199,6 +199,7 @@ code { font-size: .9em; background: var(--paper-2); padding: 1px 6px; border-rad
 .plane:has(:checked) { background: #dcebdd; border: 2px solid var(--go); }
 .plane :checked + svg { fill: var(--go); stroke: var(--go); transform: rotate(45deg); }
 .plane:has(:focus-visible) { outline: 3px solid var(--terra); outline-offset: 2px; }
+:root.pointer .plane:has(:focus-visible) { outline: none; } /* only the keyboard needs the ring */
 .fcheck { margin-bottom: 22px; }
 .fcheck h3 { font: 600 22px var(--serif); }
 .fcheck ul { list-style: none; margin: 10px 0 0; padding: 0; }

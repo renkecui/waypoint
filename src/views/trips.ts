@@ -355,9 +355,14 @@ function legCards(d: AppData, t: Trip): Group[] {
   return out;
 }
 
-function flightChecklist(d: AppData, t: Trip, legs: Group[], ro: boolean): string {
+/** Every leg and every trip in between, flights and trains alike, by departure. */
+function tripsInOrder(d: AppData, t: Trip): Group[] {
   const others = joined(t, t.flights.filter((f) => f.groupKey === OTHER)).map((all): Group => ({ keys: [OTHER], title: all[0]!.from && all[0]!.to ? `${all[0]!.from} → ${all[0]!.to}` : "Other flights and trains", at: departure(t, all[0]!), all }));
-  const rows = [...legs, ...others].sort((a, b) => a.at - b.at), paid = (r: Group) => !!r.all?.every((x) => x.booked);
+  return [...legCards(d, t), ...others].sort((a, b) => a.at - b.at);
+}
+
+function flightChecklist(d: AppData, t: Trip, rows: Group[], ro: boolean): string {
+  const paid = (r: Group) => !!r.all?.every((x) => x.booked);
   const n = rows.filter(paid).length;
   return `<div class="card fcheck"><div class="row-h"><h3>Flights and trains checklist</h3><span class="chip${n === rows.length ? " ok" : ""}">${n} / ${rows.length} booked</span></div>
     <ul>${rows.map((r) => {
@@ -367,21 +372,20 @@ function flightChecklist(d: AppData, t: Trip, legs: Group[], ro: boolean): strin
 }
 
 export function flightsTab(d: AppData, t: Trip, ro = false): string {
-  const legs = legCards(d, t), other = t.flights.filter((f) => f.groupKey === OTHER).sort(byDeparture(t));
-  const groups = [...legs, ...(other.length ? [{ keys: [OTHER], title: "Other flights and trains", at: legTime(t, OTHER) }] : [])].sort((a, b) => a.at - b.at) as Group[];
+  const groups = tripsInOrder(d, t);
   const add = ro ? "" : `<button class="btn" data-action="add-flight">+ Add flight or train</button>`;
   if (!groups.length) return `<div class="empty card"><h2>No flights or trains yet</h2>${add}</div>`;
   const max = Math.max(t.budget.capPerTicketUsd, ...t.flights.map((f) => f.priceUsd)) * 1.05 || 1;
   const showAll = (k: string) => sessionStorage.getItem(`waypoint:showall:${t.id}:${k}`) === "1";
-  const locked = groups.map((g) => (g.all ? ticket(d, t, g.all, g.title, ro) : "")).join("");
-  return `${add ? `<p class="tab-acts">${add}</p>` : ""}${flightChecklist(d, t, legs, ro)}
+  const locked = groups.map((g) => (g.all && g.keys[0] !== OTHER ? ticket(d, t, g.all, g.title, ro) : "")).join("");
+  return `${add ? `<p class="tab-acts">${add}</p>` : ""}${flightChecklist(d, t, groups, ro)}
     ${locked ? `<div class="tickets">${locked}</div>` : ""}
     ${t.flights.some((f) => !f.booked && !isTrain(f)) ? `<div class="legend"><span><i class="lg tgt"></i>$${t.budget.targetPerTicketUsd} target</span><span><i class="lg cap"></i>$${t.budget.capPerTicketUsd} cap</span><span><i class="lg on"></i>locked</span><span>Max ${t.budget.maxConnections} connection${t.budget.maxConnections === 1 ? "" : "s"}</span></div>` : ""}
     <div class="groups">${groups
       .map((g) => {
         const key = g.keys[0]!, isOther = key === OTHER, shared = g.keys.length > 1;
-        const opts = joined(t, t.flights.filter((f) => g.keys.includes(f.groupKey)).sort(byDeparture(t)));
-        const lk = g.all?.[0]!.id;
+        const opts = isOther ? [g.all!] : joined(t, t.flights.filter((f) => g.keys.includes(f.groupKey)).sort(byDeparture(t)));
+        const lk = isOther ? undefined : g.all?.[0]!.id;
         const all = showAll(key) || !lk;
         const rows = opts
           .filter((x) => all || x.some((o) => o.id === lk))
@@ -390,13 +394,13 @@ export function flightsTab(d: AppData, t: Trip, ro = false): string {
             const bad = breaksRule(t, o), w = rideText(t, o);
             const lock = paid ? `<span class="bk">Booked</span>` : ro || isOther ? "<span></span>" : `<button class="lk${on ? " on" : ""}" data-action="lock" data-id="${esc(o.id)}" aria-pressed="${on}">${on ? "Unlock" : "Lock"}</button>`;
             return `<div class="br${on ? " on" : ""}${bad ? " bad" : ""}" data-flight="${esc(o.id)}" tabindex="0" role="button" aria-label="Details: ${esc(o.label)}">
-            <div class="n">${isTrain(o) ? `<span class="kind">Train</span> ` : ""}${esc(o.label)}<small>${isTrain(o) && o.from && o.to ? `${esc(o.from)} → ${esc(o.to)}<br>` : ""}${esc(w.departs)}${w.arrives ? ` → ${esc(w.arrives)}` : ""}${w.takes ? ` · ${w.takes}` : ""}${bad ? " · breaks a rule" : ""}</small>${shared || isOther ? crewLine(d, t, ride) : ""}</div>
+            <div class="n">${isTrain(o) ? `<span class="kind">Train</span> ` : ""}${esc(o.label)}<small>${isTrain(o) && !isOther && o.from && o.to ? `${esc(o.from)} → ${esc(o.to)}<br>` : ""}${esc(w.departs)}${w.arrives ? ` → ${esc(w.arrives)}` : ""}${w.takes ? ` · ${w.takes}` : ""}${bad ? " · breaks a rule" : ""}</small>${shared || isOther ? crewLine(d, t, ride) : ""}</div>
             <div class="t"><div class="f" style="width:${((o.priceUsd / max) * 100).toFixed(1)}%"></div>${o.booked || isTrain(o) ? "" : `<i class="tgt" style="left:${((t.budget.targetPerTicketUsd / max) * 100).toFixed(1)}%"></i><i class="cap" style="left:${((t.budget.capPerTicketUsd / max) * 100).toFixed(1)}%"></i>`}</div>
             <div class="p">$${fmtNum(even ? o.priceUsd : totalOf(t, ride))}${crewOf(t, ride).length > 1 ? `<small>${even ? "each" : `for ${crewOf(t, ride).length}`}</small>` : ""}</div>
             ${lock}${ro ? "" : `<button class="ed" data-action="edit-flight" data-id="${esc(o.id)}" aria-label="Edit ${esc(o.label)}">${ICON.edit}Edit</button>`}</div>`;
           })
           .join("");
-        return `<div class="card grp"><div class="row-h"><h3>${esc(g.title)}</h3>${ro ? "" : `<button class="link" data-action="add-flight" data-group="${esc(key)}">+ Add ${isOther ? "flight or train" : "option"}</button>`}</div>
+        return `<div class="card grp"><div class="row-h"><h3>${esc(g.title)}</h3>${ro || isOther ? "" : `<button class="link" data-action="add-flight" data-group="${esc(key)}">+ Add option</button>`}</div>
           ${opts.length ? `<div class="bars">${rows}</div>` : `<p class="muted small">No options yet.</p>`}
           ${lk && opts.length > 1 ? `<button class="link" data-action="show-all" data-group="${esc(key)}">${all ? "Hide other options" : `Show all options (${opts.length - 1})`}</button>` : ""}</div>`;
       })

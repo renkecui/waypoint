@@ -921,6 +921,9 @@ store.listen(
     if (store.user && !store.ready && store.status !== "saving") render();
   },
 );
+// Focus put back after a redraw looks like keyboard focus to the browser, so note what was really used.
+document.addEventListener("pointerdown", () => document.documentElement.classList.add("pointer"), true);
+document.addEventListener("keydown", () => document.documentElement.classList.remove("pointer"), true);
 addEventListener("online", () => void store.sync());
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) return;

@@ -22,3 +22,12 @@ test("trains are listed with the flights", () => {
   expect(html).toContain("Korean Air nonstop");
   expect(html).toContain('class="train"');
 });
+test("flights and trains are in one list, by departure", () => {
+  globalThis.sessionStorage ??= { getItem: () => null } as unknown as Storage;
+  const x = (id: string, groupKey: string, from: string, to: string, depart: string, mode?: string) => ({ id, groupKey, label: id, from, to, depart, mode, priceUsd: 1 });
+  const d = appData({ travelers: [{ id: "A", name: "Ann" }], trips: [{ title: "T", startDate: "2027-04-09", endDate: "2027-04-24", travelers: [{ travelerId: "A", departFrom: "SEA", returnTo: "IAH" }], cities: [{ name: "Seoul", nights: 3 }],
+    flights: [x("late", OTHER, "Nanjing", "Huangshan", "4/17 9 AM", "train"), x("undated", OTHER, "Xian", "Wuhan", "", "train"), x("home", "ret:A", "HKG", "IAH", "4/24 11 PM"), x("hop", OTHER, "ICN", "PVG", "4/14 6 PM"), x("early", OTHER, "Shanghai", "Nanjing", "4/14 8 AM", "train"), x("there", "out:A", "SEA", "ICN", "4/9 1 PM")] }] });
+  const html = flightsTab(d, d.trips[0]!), order = [...html.slice(html.indexOf('class="groups"')).matchAll(/class="br[^>]*data-flight="(\w+)"/g)].map((m) => m[1]);
+  expect(order).toEqual(["there", "early", "hop", "late", "home", "undated"]);
+  expect(html).not.toContain("Other flights and trains");
+});
