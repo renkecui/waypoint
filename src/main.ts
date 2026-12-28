@@ -953,11 +953,22 @@ setInterval(() => {
 }, 30_000);
 addEventListener("hashchange", () => {
   if (dlg.open) dlg.close();
-  const from = tabsAt(), y = scrollY;
-  render();
-  const to = tabsAt();
-  scrollTo({ top: from && to && from.trip === to.trip ? keepTabs(y, from.sticks, to.sticks) : 0, behavior: "instant" });
+  const show = () => {
+    const from = tabsAt(), y = scrollY;
+    render();
+    const to = tabsAt();
+    scrollTo({ top: from && to && from.trip === to.trip ? keepTabs(y, from.sticks, to.sticks) : 0, behavior: "instant" });
+  };
+  const base = tabsAt()?.trip.replace(/\/overview$/, ""), [path, tab, more] = [location.hash.slice(0, base?.length), ...location.hash.slice(base?.length).split("/").slice(1)];
+  const between = !!base && path === base && !more && (!tab || TRIP_TABS.some(([k]) => k === tab));
+  if (!between || !document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) return show();
+  // The browser fades between the two tabs while the banner grows or shrinks (styles.css).
+  document.documentElement.classList.add("tab-change");
+  const change = (changing = document.startViewTransition(show));
+  change.ready.catch(() => {}); // skipped, as when another tab is picked meanwhile
+  void change.finished.finally(() => changing === change && document.documentElement.classList.remove("tab-change"));
 });
+let changing: ViewTransition | undefined;
 
 /** On a trip's tabs: which trip, and how far down the page its tab bar starts sticking to the top. */
 function tabsAt() {

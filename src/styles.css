@@ -818,15 +818,27 @@ button.cal-d:hover { background: color-mix(in srgb, var(--paper-2) 50%, transpar
 .slim h1 { margin: 0; min-width: 0; font: 800 26px/1.1 var(--sans); letter-spacing: -.02em; text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .slim-when { font-size: 15px; font-weight: 600; white-space: nowrap; }
 .slim .chip { white-space: nowrap; }
-.slim-acts { display: flex; gap: 8px; margin-left: auto; }
-.slim-acts .btn { padding: 9px 14px; white-space: nowrap; }
-.slim-acts svg { width: 18px; height: 18px; flex: none; }
 /* Tall enough that a short tab can't pull the tab bar down. */
 .trip-hero ~ .tab-body { min-height: calc(100vh - 125px); }
-@media (max-width: 860px) { .slim-acts .btn { width: 44px; height: 44px; padding: 0; } .slim-acts .btn span { display: none; } }
 @media (max-width: 560px) {
   .slim .wrap { gap: 10px; min-height: 60px; padding-top: 8px; padding-bottom: 8px; }
   .slim .back { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; flex: none; }
-  .slim .back span, .slim-when { display: none; }
+  .slim .back span { display: none; }
   .slim h1 { font-size: 21px; }
+  .slim-when { font-size: 14px; }
 }
+
+/* Changing tabs: the banner grows or shrinks, the tab bar glides with it and the content fades */
+.tab-change .trip-hero { view-transition-name: trip-hero; }
+.tab-change .subtabs { view-transition-name: trip-tabs; }
+.tab-change .top { view-transition-name: top-bar; }
+.tab-change .chat-open { view-transition-name: chat-open; }
+.tab-change .chat-box { view-transition-name: chat-box; }
+::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation-duration: .32s; animation-timing-function: cubic-bezier(.3, 0, .2, 1); }
+::view-transition { background: var(--paper); }
+::view-transition-group(trip-hero) { overflow: clip; background: var(--paper-2); }
+/* One after the other, so the old and new text don't show through each other. */
+::view-transition-old(root), ::view-transition-old(trip-hero) { animation-duration: .12s; }
+::view-transition-new(root), ::view-transition-new(trip-hero) { animation-duration: .2s; animation-delay: .12s; animation-fill-mode: both; }
+::view-transition-group(trip-tabs) { z-index: 1; }
+::view-transition-group(top-bar), ::view-transition-group(chat-open), ::view-transition-group(chat-box) { z-index: 2; }

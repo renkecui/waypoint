@@ -211,7 +211,6 @@ export function tripPage(d: AppData, t: Trip, tab: TripTab, viewing?: string, as
   const art = `<div class="hero-art">${coverArt(t.cities.map((_, i) => cityColor(i)), seedOf(t.id) + 4)}</div>`;
   const chip = ro ? `<span class="chip">View only${as ? ` · ${esc(as)}` : ""}</span>` : "";
   const dates = `${esc(when(t))}${t.flexibleDates ? " · flexible" : ""}`;
-  const share = t.shareId ? "Manage sharing" : "Share trip";
   // The poster is for the overview; the other tabs get a slim bar, so their content comes first.
   const hero = tab === "overview" ? `<section class="trip-hero">
     ${art}
@@ -219,7 +218,7 @@ export function tripPage(d: AppData, t: Trip, tab: TripTab, viewing?: string, as
       <div class="hero-top"><a href="#/trips" class="back">← Trips</a><span>${dates}</span>${chip}</div>
       <h1 class="poster">${esc(t.title)}</h1>
       <p class="hero-tag">${esc(t.cities.map((c) => c.name).join(" → ") || "No cities yet")}</p>
-      ${ro ? "" : `<div class="hero-acts"><button class="btn" data-action="share">${ICON.share}${share}</button><a class="btn ghost" href="${base}/edit">${ICON.edit}Edit trip</a></div>`}
+      ${ro ? "" : `<div class="hero-acts"><button class="btn" data-action="share">${ICON.share}${t.shareId ? "Manage sharing" : "Share trip"}</button><a class="btn ghost" href="${base}/edit">${ICON.edit}Edit trip</a></div>`}
       <div class="hero-meta">
         <span class="stack-av">${t.travelers.map((x) => avatar(people.get(x.travelerId), "s-lg")).join("")}</span>
         <div class="stat"><b>${tripDays(t)}</b><span>days</span></div>
@@ -234,7 +233,6 @@ export function tripPage(d: AppData, t: Trip, tab: TripTab, viewing?: string, as
       <a href="#/trips" class="back" aria-label="Trips">←<span> Trips</span></a>
       <h1>${esc(t.title)}</h1>
       <span class="slim-when">${dates}</span>${chip}
-      ${ro ? "" : `<div class="slim-acts"><button class="btn" data-action="share" aria-label="${share}">${ICON.share}<span>${share}</span></button><a class="btn ghost" href="${base}/edit" aria-label="Edit trip">${ICON.edit}<span>Edit trip</span></a></div>`}
     </div>
   </section>`;
   return `${hero}
