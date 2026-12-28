@@ -127,7 +127,12 @@ code { font-size: .9em; background: var(--paper-2); padding: 1px 6px; border-rad
   .stamp, .stamp + .stamp, .stamp + .stamp + .stamp { margin: 0; padding: 5px 9px; font-size: 12px; }
   .stamp b { font-size: 15px; }
 }
-@media (max-width: 560px) { .hero-acts { width: 100%; } .hero-acts .btn { flex: 1; padding: 8px 12px; } }
+@media (max-width: 560px) {
+  .hero-in:has(.hero-acts) .hero-top { padding-right: 48px; }
+  .hero-acts { position: absolute; top: 10px; right: 16px; }
+  .hero-acts .btn { width: 40px; padding: 0; }
+  .hero-acts .btn span { display: none; }
+}
 
 /* Sub tabs */
 .subtabs { position: sticky; top: 64px; z-index: 10; background: var(--paper); border-bottom: 1px solid var(--line); }

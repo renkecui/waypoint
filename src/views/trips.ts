@@ -232,7 +232,7 @@ export function tripPage(d: AppData, t: Trip, tab: TripTab, viewing?: string, as
       <div class="hero-meta">
         <span class="stack-av">${t.travelers.map((x) => avatar(people.get(x.travelerId), "s-lg")).join("")}</span>
         ${([[tripDays(t), "day"], [t.cities.length, "cit"], [nights, "night"]] as const).map(([n, x]) => `<span class="stamp"><b>${n}</b> ${x === "cit" ? (n === 1 ? "city" : "cities") : n === 1 ? x : `${x}s`}</span>`).join("")}
-        ${ro ? "" : `<div class="hero-acts"><a class="btn" href="${base}/edit">${ICON.settings}Trip settings</a></div>`}
+        ${ro ? "" : `<div class="hero-acts"><a class="btn" href="${base}/edit" aria-label="Trip settings">${ICON.settings}<span>Trip settings</span></a></div>`}
       </div>
       ${locals.length ? `<aside class="hero-strip"><span class="vert">${locals.map(esc).join("·<wbr>")}</span></aside>` : ""}
     </div>
