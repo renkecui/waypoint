@@ -543,7 +543,13 @@ document.addEventListener("click", async (e) => {
       const k = `waypoint:costs-more:${shown.id}`;
       action === "cost-more" ? sessionStorage.setItem(k, String(Number(sessionStorage.getItem(k)) + MORE)) : sessionStorage.removeItem(k);
       rerender();
-      return document.querySelector<HTMLElement>(".l-more button")?.focus();
+      document.querySelector<HTMLElement>(".l-more button")?.focus({ preventScroll: true });
+      if (action === "cost-more") return;
+      // Back to the top of the section, just under the bars that stay on screen.
+      const bars = document.querySelector<HTMLElement>(".subtabs")!, under = parseFloat(getComputedStyle(bars).top) + bars.offsetHeight + 16;
+      const top = document.querySelector(".ledger")!.closest(".card")!.getBoundingClientRect().top;
+      if (top < under) scrollTo({ top: scrollY + top - under, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+      return;
     }
     case "cal-day": {
       const shown = viewing?.trips[0] ?? t, day = el.dataset.day!;
