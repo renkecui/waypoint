@@ -202,6 +202,17 @@ export const tabsNav = (base: string, tab: TripTab) => `<nav class="subtabs" ari
     ${TRIP_TABS.map(([k, label]) => `<a href="${base}/${k}" class="${k === tab ? "on" : ""}" ${k === tab ? 'aria-current="page"' : ""}>${label}</a>`).join("")}
   </div></nav>`;
 
+/** The route as a winding trail, with a pin at every city that opens its page. */
+function trail(t: Trip, base: string): string {
+  const n = t.cities.length, at = (i: number) => [i * 100 + 50, i % 2 ? 32 : 9] as const;
+  const path = t.cities.slice(1).reduce((p, _, i) => {
+    const [x, y] = at(i), [x2, y2] = at(i + 1);
+    return `${p}C${x + 45} ${y} ${x2 - 45} ${y2} ${x2} ${y2}`;
+  }, `M${at(0).join(" ")}`);
+  return `<nav class="trail" aria-label="Route" style="--k:${n}"><svg viewBox="0 0 ${n * 100} 58" preserveAspectRatio="none" aria-hidden="true"><path d="${path}"/><path d="${path}"/></svg>
+      <ol>${t.cities.map((c, i) => `<li><a href="${base}/city/${esc(c.id)}" style="--c:${cityColor(i)}"><i></i><span>${esc(c.name)}</span></a></li>`).join("")}</ol></nav>`;
+}
+
 /** `viewing` is the share id when this is someone else's trip: same pages, nothing to change. */
 export function tripPage(d: AppData, t: Trip, tab: TripTab, viewing?: string, as = ""): string {
   const ro = !!viewing, base = tripBase(t, viewing);
@@ -217,12 +228,10 @@ export function tripPage(d: AppData, t: Trip, tab: TripTab, viewing?: string, as
     <div class="hero-in">
       <div class="hero-top"><a href="#/trips" class="back">← Trips</a><span>${dates}</span>${chip}</div>
       <h1 class="poster" style="--n:${Math.max(6, t.title.length)}">${esc(t.title)}</h1>
-      <p class="hero-tag">${esc(t.cities.map((c) => c.name).join(" → ") || "No cities yet")}</p>
+      ${t.cities.length ? trail(t, base) : `<p class="hero-tag">No cities yet</p>`}
       <div class="hero-meta">
         <span class="stack-av">${t.travelers.map((x) => avatar(people.get(x.travelerId), "s-lg")).join("")}</span>
-        <div class="stat"><b>${tripDays(t)}</b><span>days</span></div>
-        <div class="stat"><b>${t.cities.length}</b><span>cities</span></div>
-        <div class="stat"><b>${nights}</b><span>nights</span></div>
+        ${([[tripDays(t), "day"], [t.cities.length, "cit"], [nights, "night"]] as const).map(([n, x]) => `<span class="stamp"><b>${n}</b> ${x === "cit" ? (n === 1 ? "city" : "cities") : n === 1 ? x : `${x}s`}</span>`).join("")}
         ${ro ? "" : `<div class="hero-acts"><a class="btn" href="${base}/edit">${ICON.settings}Trip settings</a></div>`}
       </div>
       ${locals.length ? `<aside class="hero-strip"><span class="vert">${locals.map(esc).join("·<wbr>")}</span></aside>` : ""}
