@@ -40,7 +40,7 @@ export type Standing = "invited" | "pending" | "confirmed" | "off";
 const STANDING: Record<Standing, string> = { invited: "Invitation", pending: "Waiting to be accepted", confirmed: "Shared with you", off: "No longer shared" };
 
 const sharedCard = (x: SharedTrip, s?: Standing) => `<div class="shared-card"><a class="trip-card" href="${esc(sharePath(x.title, x.id))}">
-        <div class="trip-art">${coverArt([0, 1, 2, 3].map(cityColor), seedOf(x.id))}<span class="chip${s === "invited" ? " warn" : ""}">${s ? STANDING[s] : "Shared"}</span></div>
+        <div class="trip-art">${coverArt([0, 1, 2, 3].map(cityColor), seedOf(x.id))}${s && s !== "confirmed" ? `<span class="chip${s === "invited" ? " warn" : ""}">${STANDING[s]}</span>` : ""}</div>
         <div class="trip-body"><h2>${esc(x.title)}</h2><p class="muted">${esc(x.startDate ? fmtRange(x.startDate, x.endDate) : "Dates not set")}</p></div></a>
         <button class="icon" data-action="forget-share" data-id="${esc(x.id)}" aria-label="Remove ${esc(x.title)} from your trips">✕</button></div>`;
 
@@ -48,7 +48,7 @@ export function tripsList(d: AppData, standing: Map<string, Standing> = new Map(
   const count = d.trips.length + d.shared.length;
   const people = byId(d);
   return `<section class="page">
-    <header class="page-h row-h"><div><p class="kicker">Planner · ${count} trip${count === 1 ? "" : "s"}</p><h1 class="display">Where to next?</h1></div>
+    <header class="page-h row-h"><div><p class="kicker">Planner · ${count} trip${count === 1 ? "" : "s"}</p><h1 class="display">Trips</h1></div>
       <a class="btn" href="#/trips/new">+ New trip</a></header>
     <div class="trip-grid">
       ${d.trips
@@ -66,8 +66,8 @@ export function tripsList(d: AppData, standing: Map<string, Standing> = new Map(
         )
         .join("")}
       ${d.shared.map((x) => sharedCard(x, standing.get(x.id))).join("")}
-      <a class="trip-card add" href="#/trips/new"><span class="plus">+</span><h2>New trip</h2><p class="muted">Cities, dates and who's going</p></a>
-      ${count === 0 ? `<div class="trip-card add"><h2>Just looking?</h2><p class="muted">Load a sample trip with two made-up travelers.</p><button class="btn ghost" data-action="load-sample">Load sample trip</button></div>` : ""}
+      ${count === 0 ? `<a class="trip-card add" href="#/trips/new"><span class="plus">+</span><h2>New trip</h2><p class="muted">Cities, dates and who's going</p></a>
+      <div class="trip-card add"><h2>Try a sample trip</h2><p class="muted">Load a sample trip with two made-up travelers.</p><button class="btn ghost" data-action="load-sample">Load sample trip</button></div>` : ""}
     </div>
   </section>`;
 }
@@ -249,7 +249,7 @@ function overview(t: Trip, ro: boolean, base: string): string {
         <p class="kicker">${a ? `${fmtDate(a)} – ${fmtDate(b)} · ` : ""}${c.nights} night${c.nights === 1 ? "" : "s"}</p>
         <h3>${esc(c.name)}</h3>
         ${c.plan ? `<p class="small">${esc(c.plan)}</p>` : ""}
-        <p class="more-l"><span>${cityCounts(t, c.id)}</span><b>Details →</b></p>
+        <p class="more-l"><span>${cityCounts(t, c.id)}</span></p>
       </div></a>`,
     )
     .join("")}</div>${placesOverview(t, ro)}`;
@@ -330,7 +330,7 @@ function ticket(d: AppData, t: Trip, all: FlightOption[], title: string, ro: boo
       ${some && !paid ? `<div class="row"><span>${some}</span></div>` : ""}
       ${all.some((x) => x.points) ? `<div class="row"><span>Points</span><strong>${pointsText(t, all, fmtK)}</strong></div>` : ""}
       ${o.bookOn ? `<div class="row"><span>Book on</span><strong>${esc(o.bookOn)}</strong></div>` : ""}
-      <span class="more">Details →</span>${ro ? "" : `<button class="more" data-action="edit-flight" data-id="${esc(o.id)}">Edit</button>`}</div>
+      ${ro ? "" : `<button class="more" data-action="edit-flight" data-id="${esc(o.id)}">Edit</button>`}</div>
     <div class="tk-stub"><small>${n < 2 ? "one-way" : even ? "one-way, each" : `one-way, for ${n}`}</small><b>$${fmtNum(even ? o.priceUsd : totalOf(t, all))}</b>${n > 1 && even ? `<small>$${fmtNum(totalOf(t, all))} for ${n}</small>` : ""}${isTrain(o) || paid || !even ? "<span></span>" : `<span class="vs ${diff <= 0 ? "ok" : "over"}">${diff >= 0 ? "+" : "−"}$${Math.abs(diff)} vs $${t.budget.targetPerTicketUsd}</span>`}</div>
   </article>`;
 }
