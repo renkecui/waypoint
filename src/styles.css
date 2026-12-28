@@ -828,7 +828,7 @@ button.cal-d:hover { background: color-mix(in srgb, var(--paper-2) 50%, transpar
   .slim-when { font-size: 14px; }
 }
 
-/* Changing tabs: the scroll position stays put while the banner grows or shrinks (main.ts) */
+/* Changing tabs: the scroll position stays put while the banner slides away (main.ts) */
 .resizing { overflow-anchor: none; }
 .slim .hero-art { transition: opacity .6s; }
 @starting-style { .slim .hero-art { opacity: 1; } }

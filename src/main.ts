@@ -29,6 +29,10 @@ let login: { mode: LoginMode; message?: string; email?: string } = { mode: "logi
 /** Where to go after logging in, when someone opened a page that needs an account. */
 let after = "#/trips";
 
+// A refresh starts at the top, not where the page was scrolled to.
+history.scrollRestoration = "manual";
+scrollTo({ top: 0, behavior: "instant" });
+
 /** The page to show. On the owner's side a share link is simply their own trip. */
 const route = (): string[] => {
   const r = location.hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent);
@@ -975,8 +979,7 @@ addEventListener("hashchange", () => {
   if (!to) return;
   scrollTo({ top: keepTabs(y, from.sticks, to.sticks), behavior: "instant" });
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  // While the tab bar isn't stuck to the top, the banner grows or shrinks from where the bar was.
-  if (y < from.sticks && from.sticks !== to.sticks) resizeBanner(from.sticks - y - (to.sticks - scrollY));
+  if (y < from.sticks) hideBanner(from.sticks - y);
   cascade();
 });
 
@@ -1002,12 +1005,12 @@ function swapTab(html: string): boolean {
 
 const EASE = "cubic-bezier(.3, 0, .2, 1)";
 
-/** `by`: how much taller than its new height the banner was. */
-function resizeBanner(by: number) {
+/** Slides the banner up out of view, the tab bar with it, instead of jumping. `by`: how much of it was showing. */
+function hideBanner(by: number) {
   const hero = document.querySelector<HTMLElement>(".trip-hero")!, h = hero.offsetHeight, root = document.documentElement;
   root.classList.add("resizing"); // or the browser scrolls to make up for the change
-  const grow = hero.animate([{ height: `${Math.max(0, h + by)}px`, minHeight: 0 }, { height: `${h}px`, minHeight: 0 }], { duration: 600, easing: EASE });
-  grow.onfinish = grow.oncancel = () => root.classList.remove("resizing");
+  const slide = hero.animate([{ height: `${h + by}px`, paddingTop: `${by}px` }, { height: `${h}px`, paddingTop: 0 }], { duration: 600, easing: EASE });
+  slide.onfinish = slide.oncancel = () => root.classList.remove("resizing");
 }
 
 /** The new tab's cards rise into place one after another. */
