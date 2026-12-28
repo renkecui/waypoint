@@ -5,6 +5,7 @@
 - [ ] Points plans: which balances pay for which flights, valued at a chosen cents per point
 - [ ] More cities and airports, or let users set coordinates for a city not in the list
 - [ ] Print view of a trip
+- [ ] Update "Add trip" and "Edit trip" to be simpler and easier to use
 
 ## Account balances
 - [ ] Automatic balance sync needs a provider API (for example AwardWallet's business

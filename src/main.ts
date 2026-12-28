@@ -20,7 +20,7 @@ import { hotelForm, readHotelForm } from "./views/hotels";
 import { accountRowHtml, readTravelerForm, travelerForm, travelerProfile, travelersList } from "./views/travelers";
 import type { AppData, Member, Trip } from "./model";
 import { isShareId } from "./validate";
-import { cityRowHtml, flightDetail, flightForm, invitePage, memberList, readFlightForm, readTripForm, requestDialog, requestList, setKind, setLeg, shareDialog, travelerRowHtml, TRIP_TABS, tripForm, tripPage, tripsList, type Standing, type TripTab } from "./views/trips";
+import { cityRowHtml, flightDetail, flightForm, invitePage, memberList, readFlightForm, readTripForm, requestDialog, requestList, setKind, setLeg, shareCard, travelerRowHtml, TRIP_TABS, tripForm, tripPage, tripsList, type Standing, type TripTab } from "./views/trips";
 
 const app = $("#app");
 const dlg = $<HTMLDialogElement>("#dlg");
@@ -57,6 +57,7 @@ function render(): void {
   const [section, id, sub] = route();
   // Only on trips of your own, and not over a form that has its own Save.
   chat.show(store.user && store.ready && section === "trips" && sub !== "edit" ? tripOf(id) : undefined);
+  void loadMembers();
 }
 
 /** One city's page, or the trip with one of its tabs open. */
@@ -114,14 +115,14 @@ function renderPage(): void {
     setNav("trips");
     const t = tripOf(id);
     if (id === "new") (html = tripForm(d())), (title = "New trip");
-    else if (t && sub === "edit") (html = tripForm(d(), t)), (title = `Edit ${t.title}`);
+    else if (t && sub === "edit") (html = tripForm(d(), t, !store.unsaved)), (title = `${t.title} settings`);
     else if (t) {
       // A shared trip's address is its share link, so copying it from the browser works too.
       if (t.shareId) history.replaceState(null, "", `${sharePath(t.title, t.shareId)}${sub ? `/${sub}` : ""}${sub && part ? `/${part}` : ""}`);
       html = tripView(d(), t, sub, part);
       title = t.title;
     } else if (id) {
-      html = notice("This trip isn't in your account", "If someone sent you this link, ask them to open the trip, tap Share trip and send you that link instead.", `<a class="btn" href="#/trips">Your trips</a>`);
+      html = notice("This trip isn't in your account", "If someone sent you this link, ask them to open the trip, open Trip settings and send you the link under Sharing instead.", `<a class="btn" href="#/trips">Your trips</a>`);
       title = "Trip not found";
     } else html = tripsList(d(), standing);
   }
@@ -194,7 +195,12 @@ async function acceptAs(share: string, m: Member, traveler: string) {
   if (!name) return flash("Choose which traveler they are first.");
   try {
     await store.confirm(share, as);
+    const going = new Set(d().trips.find((x) => x.shareId === share)?.travelers.map((x) => x.travelerId));
     await store.update((data) => admit(data, share, as));
+    // Open settings list who's going; add the new person there too, or Save would take them off again.
+    const trip = d().trips.find((x) => x.shareId === share);
+    if (trip && document.querySelector<HTMLElement>("#trip-form")?.dataset.id === trip.id)
+      for (const x of trip.travelers) if (!going.has(x.travelerId)) $("#tt-rows").insertAdjacentHTML("beforeend", travelerRowHtml(d(), x));
     await store.sync();
     flash(m.confirmed ? `${m.email} is now ${name}.` : `${name} can now see the trip.`);
   } catch (err) {
@@ -235,10 +241,10 @@ function showMembers() {
   if (box && list) draw(box, memberList(d(), box.dataset.share!, list));
 }
 
-async function openShareDialog(t: Trip) {
-  openDialog(shareDialog(t, !store.unsaved));
-  const box = document.querySelector<HTMLElement>("#members");
-  if (!box || !t.shareId) return;
+/** Fills in who is on the trip, when its settings are open. */
+async function loadMembers() {
+  const box = document.querySelector<HTMLElement>("#members"), t = tripOf(route()[1]);
+  if (!box || !t?.shareId) return;
   box.dataset.share = t.shareId;
   showMembers();
   try {
@@ -657,19 +663,19 @@ document.addEventListener("click", async (e) => {
       void card.offsetWidth; // restart the highlight when the same city is tapped again
       return card.classList.add("found");
     }
-    case "share":
-      return t && openShareDialog(t);
     case "share-on":
     case "share-off": {
       if (!t) return;
       const on = action === "share-on";
       if (!on && !confirm("Stop sharing? The link will stop working for everyone who has it.")) return;
-      if (!on) history.replaceState(null, "", `#/trips/${t.id}`);
+      if (!on) history.replaceState(null, "", `#/trips/${t.id}/edit`);
       await store.update((data) => void (data.trips.find((x) => x.id === t.id)!.shareId = on ? newShareId() : undefined));
       await store.sync();
-      rerender();
-      if (on) return openShareDialog(tripOf(t.id)!);
-      dlg.close();
+      // Only this card: the form below may have changes that aren't saved yet.
+      const card = document.querySelector("#sharing"), now = tripOf(t.id);
+      if (card && now) card.outerHTML = shareCard(now, !store.unsaved);
+      void loadMembers();
+      if (on) return;
       return flash(store.unsaved ? "The link stops working once you're back online." : "Sharing is off.");
     }
     case "share-copy": {

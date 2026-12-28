@@ -516,6 +516,8 @@ g.map-go:focus-visible .map-b { stroke: #1e3246; stroke-width: 3.5; }
 dialog#dlg:has(.share-b) { width: min(380px, calc(100vw - 24px)); }
 .share-b { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
 .share-b input, .share-b .err { flex: 1 0 100%; min-width: 0; }
+.card.share-b { justify-content: flex-start; }
+.card.share-b > .kicker { flex: 1 0 100%; }
 .share-b .btn { min-height: 40px; padding: 8px 18px; font-size: 14px; }
 .people-in { flex: 1 0 100%; min-width: 0; border-top: 1px solid var(--line); padding-top: 14px; font-size: 14px; }
 .people-in h4 { margin: 0 0 6px; font: 600 14px var(--sans); }
