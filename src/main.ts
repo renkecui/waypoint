@@ -932,6 +932,11 @@ store.listen(
     if (store.user && !store.ready && store.status !== "saving") render();
   },
 );
+// Tabs, buttons and cards are links underneath. Keep them from being dragged off, or copied from the right-click or long-press menu.
+for (const kind of ["dragstart", "contextmenu"])
+  document.addEventListener(kind, (e) => {
+    if (e.target instanceof Element && e.target.closest('a[href^="#"], a.btn, .maps a')) e.preventDefault();
+  });
 // Focus put back after a redraw looks like keyboard focus to the browser, so note what was really used.
 document.addEventListener("pointerdown", () => document.documentElement.classList.add("pointer"), true);
 document.addEventListener("keydown", () => document.documentElement.classList.remove("pointer"), true);
