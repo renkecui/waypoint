@@ -5,10 +5,11 @@ import { appData, isShareId } from "./validate";
 const LETTERS = "23456789abcdefghijkmnpqrstuvwxyz"; // 32, without the easily confused 0, 1, l and o
 
 /**
- * Random code, one of a billion. Whoever logs in and has it sees the invitation and can ask
- * to join; the trip itself only opens once the creator accepts them.
+ * Random code of 10 characters (50 bits), too many to guess. Whoever logs in and has it sees the
+ * invitation and can ask to join; the trip itself only opens once the creator accepts them.
+ * Trips shared earlier keep their 6-character code, which still works.
  */
-export const newShareId = () => [...crypto.getRandomValues(new Uint8Array(6))].map((b) => LETTERS[b % 32]).join("");
+export const newShareId = () => [...crypto.getRandomValues(new Uint8Array(10))].map((b) => LETTERS[b % 32]).join("");
 
 /** The secret part of a calendar link. Calendar apps can't log in, so it has to be impossible to guess. */
 export const newFeedCode = () => [...crypto.getRandomValues(new Uint8Array(32))].map((b) => LETTERS[b % 32]).join("");
