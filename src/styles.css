@@ -729,7 +729,7 @@ a.city:focus-visible { outline: 3px solid var(--terra); outline-offset: 2px; }
 .cal-d em { font-style: normal; color: var(--terra); }
 button.cal-d { cursor: pointer; }
 button.cal-d:hover { background: color-mix(in srgb, var(--paper-2) 50%, transparent); }
-.cal-d.on { background: var(--paper-2); }
+.cal-d.on, button.cal-d.on:hover { background: #f3c9b6; box-shadow: inset 0 0 0 2px var(--terra); }
 .cal-d.on i { background: var(--terra); color: #fff; }
 .cal-d.on em { color: inherit; }
 .cal-d:focus-visible { outline-offset: -3px; }
