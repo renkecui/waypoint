@@ -25,7 +25,7 @@ export function travelersList(d: AppData): string {
         return `<a class="person" href="#/travelers/${esc(p.id)}" style="--c:${esc(p.color)}">
         ${avatar(p, "s-xl")}
         <div><h2>${esc(p.name)}</h2><p class="muted">Home ${esc(p.homeAirport || "—")}</p></div>
-        <dl class="mini"><div><dt>Trips</dt><dd>${n}</dd></div><div><dt>Points</dt><dd>${p.accounts.length ? fmtNum(total(p)) : "—"}</dd></div><div><dt>Accounts</dt><dd>${p.accounts.length}</dd></div></dl>
+        <dl class="mini"><div><dt>Trips</dt><dd>${n}</dd></div><div><dt>Points</dt><dd>${p.accounts.length ? fmtNum(total(p)) : "—"}</dd></div><div><dt>Programs</dt><dd>${p.accounts.length}</dd></div></dl>
       </a>`;
       })
       .join("")}</div>
@@ -43,7 +43,7 @@ export function travelerProfile(d: AppData, p: Traveler): string {
       <a class="btn ghost" href="#/travelers/${esc(p.id)}/edit">Edit profile</a>
     </header>
     <div class="card">
-      <div class="row-h"><p class="kicker">Points & accounts</p><a class="link" href="#/travelers/${esc(p.id)}/edit#accounts">+ Add account</a></div>
+      <div class="row-h"><p class="kicker">Loyalty accounts</p><a class="link" href="#/travelers/${esc(p.id)}/edit#accounts">+ Add loyalty account</a></div>
       ${
         p.accounts.length
           ? `<b class="big">${fmtNum(sum)}</b>
@@ -57,7 +57,7 @@ export function travelerProfile(d: AppData, p: Traveler): string {
             ${pr ? `<a class="link sm" href="${esc(pr.url)}" target="_blank" rel="noopener noreferrer">Open site ↗</a>` : "<span></span>"}</div>`;
           })
           .join("")}</div>`
-          : `<p class="muted">No accounts yet. Add airline, hotel or credit card programs and their balances.</p>`
+          : `<p class="muted">No loyalty accounts yet. Add airline, hotel or credit card programs and their balances.</p>`
       }
     </div>
     <div class="card" style="margin-top:20px"><p class="kicker">Preferences</p>${p.notes ? `<p class="pre">${esc(p.notes)}</p>` : `<p class="muted">None yet.</p>`}</div>
@@ -86,7 +86,7 @@ const accountRow = (a?: LoyaltyAccount) => `<div class="arow" data-row="account"
   <label><span>Balance</span><input name="acc_balance" type="number" min="0" step="1" inputmode="numeric" value="${a?.balance ?? ""}" required></label>
   <label><span>Member # (optional)</span><input name="acc_member" maxlength="40" autocomplete="off" value="${esc(a?.memberNumber ?? "")}"></label>
   <input type="hidden" name="acc_updated" value="${esc(a?.updated ?? today())}">
-  <button type="button" class="icon" data-action="remove-row" aria-label="Remove account">✕</button>
+  <button type="button" class="icon" data-action="remove-row" aria-label="Remove loyalty account">✕</button>
 </div>`;
 
 export const accountRowHtml = () => accountRow();
@@ -107,9 +107,9 @@ export function travelerForm(p?: Traveler): string {
         <label><span>Preferences</span><textarea name="notes" rows="3" maxlength="2000">${esc(p?.notes ?? "")}</textarea></label>
       </div>
       <div class="card" id="accounts">
-        <div class="row-h"><div><p class="kicker">Points & accounts</p><p class="muted small">Track balances for airline, hotel and card programs. Waypoint never asks for passwords: use "Open site" on the profile to sign in on the program's own website.</p></div></div>
+        <div class="row-h"><div><p class="kicker">Loyalty accounts</p><p class="muted small">Track balances for airline, hotel and card programs. Waypoint never asks for passwords: use "Open site" on the profile to sign in on the program's own website.</p></div></div>
         <div id="account-rows">${(p?.accounts ?? []).map((a) => accountRow(a)).join("")}</div>
-        <button type="button" class="btn ghost" data-action="add-account">+ Add account</button>
+        <button type="button" class="btn ghost" data-action="add-account">+ Add loyalty account</button>
       </div>
       <div class="form-foot">
         ${p ? `<button type="button" class="btn danger" data-action="delete-traveler" data-id="${esc(p.id)}">Delete traveler</button>` : "<span></span>"}

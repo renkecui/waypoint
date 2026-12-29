@@ -32,7 +32,7 @@ export interface Mail { sent: boolean; message: string; wait: boolean }
 function verifyCard(mail: Mail): string {
   return `<div class="card" id="verify">
       <p class="kicker">Verify your email</p>
-      <p class="muted small">Open the link we email you to show this address is yours. Until then, when you ask to join a trip, its owner sees that your email isn't verified.</p>
+      <p class="muted small">Open the link we email you to show this address is yours. Until then, when you ask to join a trip, its creator sees that your email isn't verified.</p>
       <div class="form-foot"><span class="small" role="status">${esc(mail.message)}</span><button class="btn" data-action="verify-email"${mail.wait ? " disabled" : ""}>${mail.sent ? "Send again" : "Send email"}</button></div>
     </div>`;
 }
