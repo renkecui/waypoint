@@ -354,3 +354,49 @@ describe("deleting the account", () => {
     expect([links.size, logins.size, docs.size]).toEqual([0, 0, 0]);
   });
 });
+
+describe("saving", () => {
+  const title = () => JSON.parse(docs.get("ada")!.json).trips[0].title;
+  it("changes a trip here at once, and says when the account has it", async () => {
+    await withLink();
+    expect(store.editTrip("t-ada", (t) => void (t.title = "Porto"))).toBe(true);
+    expect([store.data.trips[0]!.title, title()]).toEqual(["Porto", "Lisbon"]);
+    expect(await store.save()).toBe(true);
+    expect(title()).toBe("Porto");
+    expect(await store.save()).toBe(true); // nothing left to send
+  });
+  it("says so when the account couldn't be reached, and sends it later", async () => {
+    await withLink();
+    at.offline = true;
+    store.editTrip("t-ada", (t) => void (t.title = "Porto"));
+    expect([await store.save(), store.status, title()]).toEqual([false, "offline", "Lisbon"]);
+    at.offline = false;
+    expect([await store.save(), title()]).toEqual([true, "Porto"]);
+  });
+  it("leaves everything alone when the trip is gone", async () => {
+    await withLink();
+    let ran = false;
+    expect(store.editTrip("gone", () => void (ran = true))).toBe(false);
+    expect([ran, store.unsaved]).toEqual([false, false]);
+  });
+  it("isn't saved when the login ends first", async () => {
+    await withLink();
+    store.editTrip("t-ada", (t) => void (t.title = "Porto"));
+    const saved = store.save();
+    store.end();
+    expect(await saved).toBe(false);
+    expect(await store.save()).toBe(false);
+  });
+  it("loads the trips when trying again after a failure", async () => {
+    await withLink();
+    store.logOut();
+    logins.add("ada");
+    memory.set("waypoint:session", JSON.stringify({ uid: "ada", email: "ada@example.com", refresh: "re-ada" }));
+    at.offline = true;
+    await open();
+    expect([store.ready, store.status]).toEqual([false, "offline"]);
+    at.offline = false;
+    await store.retry();
+    expect([store.ready, store.status, store.data.trips.length]).toEqual([true, "synced", 1]);
+  });
+});

@@ -9,6 +9,9 @@ export const kindOf = (f?: Pick<FlightOption, "mode">) => (isTrain(f) ? "train" 
 /** The price and connection limits are for choosing flights, so not for trains or once it's booked. */
 export const breaksRule = (t: Trip, f: FlightOption) => !isTrain(f) && !f.booked && (f.stops > t.budget.maxConnections || f.priceUsd > t.budget.capPerTicketUsd);
 
+/** On the way there or back of someone who was taken off the trip. Kept in case they rejoin, but it isn't part of the plan. */
+export const isLeftover = (t: Trip, f: Pick<FlightOption, "groupKey">) => f.groupKey !== OTHER && !t.travelers.some((x) => f.groupKey.endsWith(`:${x.travelerId}`));
+
 /** The flight picked for a leg. */
 export const picked = (t: Trip, key: string) => (key === OTHER ? undefined : find(t, t.locks[key]));
 

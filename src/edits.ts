@@ -1,5 +1,5 @@
 import { findCity } from "./data/places";
-import { isTrain, OTHER, picked, removeFlight, saveFlight, setBooked, toggleLock } from "./flights";
+import { isLeftover, isTrain, OTHER, picked, removeFlight, saveFlight, setBooked, toggleLock } from "./flights";
 import { cityStays, saveHotel } from "./hotels";
 import type { AppData, FlightOption, HotelStay, Trip } from "./model";
 import { addDays, days, fmtDate, fmtNum, fmtRange, uid } from "./ui";
@@ -56,7 +56,7 @@ export function brief(d: AppData, t: Trip): Brief {
       target_price: t.budget.targetPerTicketUsd, max_price: t.budget.capPerTicketUsd, max_connections: t.budget.maxConnections,
       travelers: Object.fromEntries(t.travelers.map((x, i) => [`p${i + 1}`, `Traveler ${i + 1}, from ${x.departFrom || "?"}, back to ${x.returnTo || "?"}`])),
       cities,
-      flights: t.flights.map((f, i) => {
+      flights: t.flights.filter((f) => !isLeftover(t, f)).map((f, i) => {
         const [way, id] = f.groupKey.split(":");
         const at = t.travelers.findIndex((x) => x.travelerId === id) + 1;
         return { id: short("f", i, f.id), leg: at ? `Traveler ${at}'s ${f.mode ?? "flight"} ${way === "ret" ? "home" : "there"}` : "between cities", mode: f.mode, traveler: who.get(id ?? ""), way: way === "ret" ? "home" : way, airline: hide(f.label), from: f.from, to: f.to, departs: f.depart, arrives: f.arrive, stops: f.stops, price: f.priceUsd, points: f.points, locked: picked(t, f.groupKey)?.id === f.id || undefined, booked: f.booked };
