@@ -201,8 +201,17 @@ class Store {
     void this.sync();
   }
 
-  ask(body: object) {
-    return cloud.ask(this.user!, body);
+  /** Asks the chat. If it wants a verified email, looks once more: the link may just have been opened on another device. */
+  async ask(body: object) {
+    const who = this.user!;
+    try {
+      return await cloud.ask(who, body);
+    } catch (e) {
+      if (!(e instanceof cloud.CloudError && e.code === "VERIFY_EMAIL")) throw e;
+      await this.checkEmail();
+      if (this.user !== who || (this.email !== "verified" && this.email !== "google")) throw e;
+      return cloud.ask(who, body);
+    }
   }
 
   /** Sends unsaved edits, or fetches the account's copy when there are none. */

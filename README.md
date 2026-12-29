@@ -51,7 +51,7 @@ The site is public, but trips are not:
 - If two devices edit at once, changes to different trips are both kept. For the same trip,
   the last one to save wins.
 - **Edit by chat:** the request and the trip go to a small Cloudflare Worker (`worker/`), which asks an AI model
-  for suggested changes. It checks your login, keeps count of requests, and keeps and logs nothing of the request.
+  for suggested changes. It checks your login and that your email is verified, keeps count of requests, and keeps and logs nothing of the request.
   Traveler names and emails are swapped for stand-ins first; points balances, member numbers, preferences and notes are never sent.
   `src/edits.ts` checks every suggestion, and nothing is saved until you press Apply.
 - **Calendar links:** off until someone turns one on. The browser then writes the trip's calendar (cities and their plans, dates,
