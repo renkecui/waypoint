@@ -105,6 +105,7 @@ its hash. It uses made-up accounts on port 18081 (`RULES_PORT` changes that) and
 | `src/main.ts` | Router and event handling |
 | `src/store.ts` | Data, login state, sync, backups |
 | `src/cloud.ts` | Firebase login and storage calls |
+| `src/changes.ts` | Changes that follow a rule, such as deleting a traveler from every trip |
 | `src/share.ts` | Share links and what a shared copy contains |
 | `src/merge.ts` | Combines edits from two devices |
 | `firestore.rules` | Who can read and write what |
