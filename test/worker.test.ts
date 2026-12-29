@@ -114,7 +114,7 @@ describe("requests", () => {
     later(PAUSE);
     expect((await send(ok, "rush")).body.code).toBe("YOUR_LIMIT");
   });
-  it("can ask for a confirmed email, without using the allowance", async () => {
+  it("can ask for a verified email, without using the allowance", async () => {
     const { send, seen, counted } = setup(undefined, { VERIFIED_ONLY: "yes" });
     expect(await send(ok, "new")).toMatchObject({ status: 403, body: { code: "VERIFY_EMAIL" } });
     expect([seen.length, counted()]).toEqual([0, 0]);

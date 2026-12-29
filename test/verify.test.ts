@@ -7,6 +7,7 @@ import { appData } from "../src/validate";
 /* A stand-in for Firebase: login, token refresh, the verification email and one trip's member document. */
 const b64 = (o: object) => btoa(JSON.stringify(o)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const NAME = "projects/waypoint-e2ab7/databases/(default)/documents/shares/abc234/members/u1";
+let chat: boolean[]; // for each chat request, whether its login token had a verified email
 let fb: { verified: boolean; provider: string; mailError: string; mails: any[]; refreshes: number; commits: any[]; member: any; beforeCommit?: () => void };
 
 const jwt = () => `h.${b64({ email: "ada@example.com", email_verified: fb.verified, firebase: { sign_in_provider: fb.provider } })}.s`;
@@ -31,6 +32,11 @@ async function firebase(url: string, init: RequestInit = {}) {
     if (w.update.name === NAME) fb.member = { name: NAME, updateTime: "later", fields: w.update.fields };
     return ok({ writeResults: [{ updateTime: "later" }] });
   }
+  if (url.includes("waypoint-ai")) {
+    const sure = JSON.parse(atob(new Headers(init.headers).get("Authorization")!.split(".")[1]!)).email_verified;
+    chat.push(sure);
+    return sure ? ok({ changes: [], message: "hi", left: 19 }) : new Response('{"code":"VERIFY_EMAIL"}', { status: 403 });
+  }
   if (url.includes("/invites/")) return ok({ fields: { json: { stringValue: JSON.stringify({ version: 1, travelers: [{ id: "p1", name: "Ada" }], trips: [{ id: "trip", title: "Trip" }] }) } } });
   if (url.includes("/members/") && fb.member) return ok(fb.member);
   return fail(404, { status: "NOT_FOUND" });
@@ -44,6 +50,7 @@ async function signUp() {
 }
 
 beforeEach(() => {
+  chat = [];
   fb = { verified: false, provider: "password", mailError: "", mails: [], refreshes: 0, commits: [], member: null };
   const kept = new Map<string, string>();
   vi.stubGlobal("localStorage", { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) });
@@ -81,6 +88,16 @@ test("Google logins count as verified without another request", async () => {
   const store = await signUp();
   await store.checkEmail();
   expect([store.email, fb.refreshes]).toEqual(["google", 0]);
+});
+test("the chat asks again by itself once the email turns out to be verified", async () => {
+  const store = await signUp();
+  await expect(store.ask({})).rejects.toMatchObject({ code: "VERIFY_EMAIL" });
+  expect(chat).toEqual([false]); // no point in asking twice
+  fb.verified = true; // the link was opened on another device
+  expect(await store.ask({})).toMatchObject({ message: "hi" });
+  expect([chat, store.email]).toEqual([[false, false, true], "verified"]);
+  await store.ask({});
+  expect(chat).toHaveLength(4);
 });
 test("a token that arrives after logging out isn't kept for the next login", async () => {
   const store = await signUp();

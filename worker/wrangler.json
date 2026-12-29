@@ -13,5 +13,5 @@
     { "name": "MISSES", "namespace_id": "7002", "simple": { "limit": 20, "period": 60 } },
     { "name": "WRITES", "namespace_id": "7003", "simple": { "limit": 60, "period": 60 } }
   ],
-  "vars": { "ORIGIN": "https://renkecui.github.io", "PROJECT_ID": "waypoint-e2ab7", "VERIFIED_ONLY": "no" }
+  "vars": { "ORIGIN": "https://renkecui.github.io", "PROJECT_ID": "waypoint-e2ab7", "VERIFIED_ONLY": "yes" }
 }
