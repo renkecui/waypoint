@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "emulators": "npx -y firebase-tools@13 emulators:start --project demo-waypoint",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:rules": "node rules/run.mjs"
   },
   "devDependencies": {
     "typescript": "^7.1.2",

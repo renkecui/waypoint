@@ -85,6 +85,7 @@ The site is public, but trips are not:
 npm install
 npm run dev      # http://localhost:5173
 npm test
+npm run test:rules             # checks firestore.rules in a local emulator (needs Java)
 npm run emulators              # local Firebase (needs Java), then:
 VITE_EMULATOR=1 npm run dev    # use it instead of the real one
 npm run build    # outputs dist/
@@ -92,6 +93,10 @@ npm run build    # outputs dist/
 
 Pushing to `main` runs `.github/workflows/deploy.yml`, which tests, builds and publishes
 `dist/` to GitHub Pages.
+
+`npm run test:rules` needs nothing from npm. The first run downloads Google's Firestore emulator (64 MB) and checks
+its hash. It uses made-up accounts on port 18081 (`RULES_PORT` changes that) and never contacts the real project. Add
+`-- <file>` to test another rules file. `.github/workflows/rules.yml` runs it when the rules or these tests change.
 
 ## Layout
 
@@ -103,6 +108,7 @@ Pushing to `main` runs `.github/workflows/deploy.yml`, which tests, builds and p
 | `src/share.ts` | Share links and what a shared copy contains |
 | `src/merge.ts` | Combines edits from two devices |
 | `firestore.rules` | Who can read and write what |
+| `rules/` | Tests for `firestore.rules` |
 | `src/calendar.ts` | What's on each day, and the file calendar apps read |
 | `worker/` | Cloudflare Worker for edit by chat and calendar links. Deploy it with `npx wrangler deploy` from that folder |
 | `src/places.ts` | Map links, reading saved places, matching them to cities |
