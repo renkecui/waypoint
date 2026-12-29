@@ -201,6 +201,41 @@ describe("making and turning off a link", () => {
     expect(links.has(code())).toBe(true);
     expect(kept()).not.toContain("drops");
   });
+  it("survives a sync in another tab while the link is being made", async () => {
+    await withLink();
+    await store.stopFeed("t-ada");
+    const first = store;
+    let go = () => {};
+    hold = new Promise((r) => (go = r));
+    const made = first.startFeed("t-ada", first.data, first.data.trips[0]!);
+    await quiet();
+    log = [];
+    await open(); // a second tab, which syncs as it opens
+    expect(log).not.toContain("DELETE link");
+    go();
+    await made;
+    await quiet();
+    expect(links.has(Object.values(first.data.feeds!)[0]!)).toBe(true);
+    expect([kept().includes("drops"), kept().includes("starting")]).toEqual([false, false]);
+  });
+  it("still takes down a link whose page closed while making it, a minute later", async () => {
+    await withLink();
+    await store.stopFeed("t-ada");
+    hold = new Promise(() => {});
+    void store.startFeed("t-ada", store.data, store.data.trips[0]!);
+    await quiet();
+    const c = JSON.parse(memory.get("waypoint:drops")!).ada[0];
+    links.set(c, { uid: "ada", file: "x" }); // it arrived, but the page never heard
+    await open();
+    expect(links.has(c)).toBe(true);
+    expect(await store.finishDrops()).toBe(1); // logging out says it may still work
+    const now = Date.now();
+    vi.spyOn(Date, "now").mockImplementation(() => now + 61_000);
+    await store.sync();
+    await quiet();
+    vi.restoreAllMocks();
+    expect([links.has(c), kept().includes(c)]).toEqual([false, false]);
+  });
   it("takes a link down if the person logged out while it was being made", async () => {
     await withLink();
     await store.stopFeed("t-ada");

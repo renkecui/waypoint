@@ -11,6 +11,8 @@ const CACHE = "waypoint:cache:v1";
 const FEEDS = "waypoint:feeds";
 /** Calendar links still to be taken down, by account. Kept after logout: only that account can do it. */
 const DROPS = "waypoint:drops";
+/** Links being made in any tab, with when that began. A mark that old was left by a page that closed. */
+const STARTING = "waypoint:starting", STALE = 60_000;
 /** Links whose account isn't known, because older versions didn't note it. */
 const ANYONE = "";
 /** Where versions without accounts kept their data. */
@@ -54,7 +56,7 @@ class Store {
   private feedChecks = new Map<string, number>();
   /** Calendars on their way to a link. Taking it down waits, or a late arrival would turn it on again. */
   private sending = new Map<string, Promise<void>>();
-  /** Links being made. They're noted as pending until the account has them. */
+  /** Links this tab is making. They're noted as pending until the account has them. */
   private starting = new Set<string>();
   /** Links with no known account that turned out not to be this one's. */
   private notMine = new Set<string>();
@@ -300,10 +302,18 @@ class Store {
     const left = Object.entries(all).filter(([, l]) => l.length);
     left.length ? localStorage.setItem(DROPS, JSON.stringify(Object.fromEntries(left))) : localStorage.removeItem(DROPS);
   }
-  /** Links this account still has to take down, and older ones that may be its own. */
-  private pending(who: cloud.Session): string[] {
-    const all = this.drops();
-    const own = (all[who.uid] ?? []).filter((c) => this.closing || !this.starting.has(c));
+  /** Links being made right now, here or in another tab. */
+  private marks(): Record<string, number> {
+    return Object.fromEntries(Object.entries<number>(readJson(STARTING) ?? {}).filter(([c, t]) => this.starting.has(c) || Math.abs(Date.now() - t) < STALE));
+  }
+  private noteStarting(code: string, now?: number) {
+    const { [code]: _, ...rest } = this.marks(), left = now ? { ...rest, [code]: now } : rest;
+    Object.keys(left).length ? localStorage.setItem(STARTING, JSON.stringify(left)) : localStorage.removeItem(STARTING);
+  }
+  /** Links this account still has to take down, and older ones that may be its own. Ones being made count only with `every`. */
+  private pending(who: cloud.Session, every = this.closing): string[] {
+    const all = this.drops(), marks = this.marks();
+    const own = (all[who.uid] ?? []).filter((c) => every || !(c in marks));
     return [...own, ...(all[ANYONE] ?? []).filter((c) => !this.notMine.has(`${who.uid}/${c}`))];
   }
 
@@ -339,6 +349,7 @@ class Store {
         return true;
       }
       for (const uid of [who.uid, ANYONE]) this.noteDrops(uid, (l) => l.filter((c) => c !== code));
+      this.noteStarting(code);
       // While deleting, this waits: another tab would see it as unsent and turn the link on again.
       if (!this.closing && this.user === who) this.noteSent(code);
       return true;
@@ -349,9 +360,9 @@ class Store {
   /** Before logging out: tries once more to take down links that were turned off. Returns how many may still work. */
   async finishDrops(wait = 8000): Promise<number> {
     const who = this.user;
-    if (!who || !this.pending(who).length) return 0;
+    if (!who || !this.pending(who, true).length) return 0;
     await Promise.race([this.takeDown(who, this.pending(who)), new Promise((r) => setTimeout(r, wait))]);
-    return this.pending(who).length;
+    return this.pending(who, true).length;
   }
 
   feed = (key: string) => (this.data.feeds?.[key] ? cloud.feedUrl(this.data.feeds[key]!) : undefined);
@@ -361,18 +372,20 @@ class Store {
     const who = this.user!, code = newFeedCode(), file = calendarFile(d, t);
     const forget = () => this.noteDrops(who.uid, (l) => l.filter((c) => c !== code));
     this.starting.add(code);
+    this.noteStarting(code, Date.now()); // other tabs leave it alone
     this.noteDrops(who.uid, (l) => [...l, code]); // so it's taken down if this gets interrupted
     try {
       if (!(await this.send(who, code, file, () => true)) || this.closing) throw new cloud.CloudError("CLOSING");
+      if (this.user === who) forget(); // before the mark goes
     } catch (e) {
       // A refusal means there is no link. Without an answer there may be one.
       if (e instanceof cloud.CloudError && e.status >= 400 && e.status < 500) forget();
       throw e;
     } finally {
       this.starting.delete(code);
+      this.noteStarting(code);
     }
     if (this.user !== who) return;
-    forget();
     this.noteSent(code, mark(file));
     await this.update((data) => void (data.feeds = { ...data.feeds, [key]: code }));
   }
