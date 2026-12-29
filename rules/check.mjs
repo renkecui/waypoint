@@ -4,13 +4,6 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { before, beforeEach, describe, test } from "node:test";
 
-/**
- * Whether a code stays taken after sharing is turned off. Today it's free again.
- * Once firestore.rules refuses that, change this to true. Starting a share then also notes its code
- * in `codes/{code}`; if the rules want something else, `start` below is the only place to change.
- */
-const USED_CODES_STAY_TAKEN = false;
-
 const { RULES_EMULATOR: HOST, RULES_FILE } = process.env;
 if (!HOST?.startsWith("http://127.0.0.1:") || !RULES_FILE) throw new Error("Run this with: npm run test:rules");
 
@@ -85,9 +78,10 @@ const at = (who, code = CODE) => `shares/${code}/members/${who.uid}`;
 const ask = (who, more) => ({ email: who.email, verified: who.email_verified, traveler: "p2", status: "pending", at: NOW, ...more });
 const without = (data, field) => Object.fromEntries(Object.entries(data).filter(([k]) => k !== field));
 
-/** Starts sharing with a new code. */
+const NOTE = (code = CODE) => `codes/${code}`;
+/** Starts sharing with a new code, and notes the code as used, as the app does. */
 const start = (who, data, code = CODE, ...writes) =>
-  commit(who, write(`shares/${code}`, data), ...writes, ...(USED_CODES_STAY_TAKEN ? [write(`codes/${code}`, {})] : []));
+  commit(who, write(`shares/${code}`, data), ...writes, write(NOTE(code), {}));
 const stop = (who) => commit(who, { delete: `${ROOT}/${SHARE}` }, { delete: `${ROOT}/${INVITE}` });
 const shareTrip = (owner = ada, code = CODE) => allowed(start(owner, share(owner), code, write(`invites/${code}`, invite(owner))));
 const accept = (who, traveler = "p2") => change(ada, at(who), { status: "confirmed", traveler });
@@ -265,10 +259,42 @@ describe("shares: writing", () => {
     await allowed(start(ada, share(ada)));
     for (const more of bad) await denied(set(ada, SHARE, share(ada, more)));
   });
-  test(`after sharing is turned off, its code ${USED_CODES_STAY_TAKEN ? "stays taken" : "is free again (see USED_CODES_STAY_TAKEN)"}`, async () => {
+  test("a new share must note its code as used", async () => {
+    await denied(set(ada, SHARE, share(ada)));
+    await allowed(start(ada, share(ada)));
+  });
+  test("after sharing is turned off, nobody can use its code again", async () => {
     await shareTrip();
     await allowed(stop(ada));
-    await (USED_CODES_STAY_TAKEN ? denied : allowed)(start(ben, share(ben)));
+    for (const who of [ada, ben]) {
+      await denied(start(who, share(who)));
+      await denied(set(who, SHARE, share(who)));
+    }
+  });
+  test("a share from before codes were noted is noted when it's turned off", async () => {
+    await allowed(set(admin, SHARE, share(ada)));
+    await allowed(commit(ada, write(NOTE(), {}), { delete: `${ROOT}/${SHARE}` }));
+    await denied(start(ben, share(ben)));
+  });
+});
+
+describe("used codes", () => {
+  test("only a share's owner can note its code, and only as an empty note", async () => {
+    await denied(set(ada, NOTE(), {}));
+    await allowed(set(admin, SHARE, share(ada)));
+    for (const who of [ben, nobody]) await denied(set(who, NOTE(), {}));
+    await denied(set(ada, NOTE(), { more: "x" }));
+    await allowed(set(ada, NOTE(), {}));
+    await allowed(set(ada, NOTE(), {}));
+    for (const who of [ada, ben, nobody]) await denied(set(who, NOTE(), { more: "x" }));
+  });
+  test("nobody can read, list or remove them", async () => {
+    await shareTrip();
+    for (const who of [ada, ben, nobody]) {
+      await denied(get(who, NOTE()));
+      await denied(list(who, "codes"));
+      await denied(remove(who, NOTE()));
+    }
   });
 });
 
