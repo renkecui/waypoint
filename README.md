@@ -30,18 +30,21 @@ The site is public, but trips are not:
 
 - Each account's data is one Firestore document. `firestore.rules` lets only that account
   read or change it. The owner of the Firebase project can still see stored data.
-- **Sharing:** a trip's link opens an invitation (`invites/{id}`, a random 6-character code; the
+- **Sharing:** a trip's link opens an invitation (`invites/{id}`, a random 10-character code; the
   title in the link is only a label) with
   only its title, dates and travelers' names. Someone who logs in can ask to join and say which
   traveler they are, or give their name if they aren't listed. The view-only copy of the trip
   (`shares/{id}`) opens only for people the creator accepted who are travelers on the trip;
   `firestore.rules` enforces that. Taking a traveler off the trip closes it for them. The copy leaves out points, member
   numbers and preferences and is updated with every save. The creator sees each person's
-  email and last visit, and can remove them. Turning sharing off deletes all of it.
+  email and last visit, and can remove them. Turning sharing off deletes all of it;
+  only the bare code is kept (`codes/{id}`, an empty note), so nobody can reuse the link.
 - Log in with Google or an email and password. Google login uses Google's own page and a
   one-time check that the answer belongs to the login this tab started.
 - Email login goes straight to Firebase. The password isn't kept. Each device stays logged in
   with a token in local storage until you log out.
+- New email accounts get a link to verify their address, and the Account page can send it again. Whoever
+  accepts a request to join sees when the person's email isn't verified.
 - The browser keeps a copy of your data while you're logged in, so edits made offline are
   saved later. Logging out removes it. Browser storage is shared by every page on the same
   origin (on GitHub Pages, all of the owner's project sites).

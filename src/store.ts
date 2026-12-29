@@ -7,8 +7,14 @@ import { appData, isFeedCode } from "./validate";
 
 const SESSION = "waypoint:session";
 const CACHE = "waypoint:cache:v1";
-/** What this browser last sent to each calendar link, and links still to be taken down. */
+/** What this browser last sent to each calendar link. */
 const FEEDS = "waypoint:feeds";
+/** Calendar links still to be taken down, by account. Kept after logout: only that account can do it. */
+const DROPS = "waypoint:drops";
+/** Links being made in any tab, with when that began. A mark that old was left by a page that closed. */
+const STARTING = "waypoint:starting", STALE = 60_000;
+/** Links whose account isn't known, because older versions didn't note it. */
+const ANYONE = "";
 /** Where versions without accounts kept their data. */
 const OLD = "waypoint:data:v1";
 
@@ -37,6 +43,8 @@ class Store {
   data: AppData = emptyData();
   user: cloud.Session | null = null;
   status: Status = "synced";
+  /** Whether the account's email is verified; null until known. */
+  email: cloud.EmailState | null = null;
   /** False until this device has something to show: its own copy or the account's. */
   ready = false;
   private base: AppData = emptyData();
@@ -46,6 +54,14 @@ class Store {
   private running: Promise<void> | null = null;
   private visits = new Map<string, number>();
   private feedChecks = new Map<string, number>();
+  /** Calendars on their way to a link. Taking it down waits, or a late arrival would turn it on again. */
+  private sending = new Map<string, Promise<void>>();
+  /** Links this tab is making. They're noted as pending until the account has them. */
+  private starting = new Set<string>();
+  /** Links with no known account that turned out not to be this one's. */
+  private notMine = new Set<string>();
+  /** While the account is being deleted, nothing goes out to calendar links. */
+  private closing = false;
   private invited = new Set<string>();
   private onChange: () => void = () => {};
   private onStatus: () => void = () => {};
@@ -83,6 +99,7 @@ class Store {
   }
 
   private reset() {
+    this.email = null;
     this.data = emptyData();
     this.base = emptyData();
     this.version = null;
@@ -100,9 +117,23 @@ class Store {
     await this.running;
   }
 
-  /** Ends the login here and removes this browser's copy. */
+  /** Emails a link to verify the address, unless that has been done. */
+  async sendVerification() {
+    await this.checkEmail();
+    if (this.user && this.email !== "verified" && this.email !== "google") await cloud.sendVerification(this.user);
+  }
+  /** Notices when the link in that email has been opened, here or on another device. */
+  async checkEmail() {
+    const who = this.user;
+    if (!who || this.email === "verified" || this.email === "google") return;
+    const now = await cloud.emailState(who).catch(() => null); // tried again later
+    if (now && this.user === who) this.email = now;
+  }
+
+  /** Ends the login here and removes this browser's copy. Only links still to be taken down are remembered. */
   logOut() {
     localStorage.removeItem(CACHE);
+    this.drops(); // saves what an older version left in FEEDS
     localStorage.removeItem(FEEDS);
     this.end();
   }
@@ -115,10 +146,33 @@ class Store {
     this.onChange();
   }
 
+  /**
+   * Takes every calendar link down first, because nobody can once the login is gone. If one stays up
+   * ("LINKS_UP") or Firebase refuses, the account stays and its links are turned on again.
+   */
   async deleteAccount() {
-    const who = this.user!, codes = Object.values(this.data.feeds ?? {});
-    await cloud.deleteAccount(who, shareChanges(this.base, emptyData()), this.data.shared.map((x) => x.id));
-    await Promise.allSettled(codes.map((c) => cloud.writeFeed(who, c, null)));
+    const who = this.user!;
+    let codes: string[] = [];
+    this.closing = true;
+    try {
+      await Promise.allSettled(this.sending.values());
+      const r = await cloud.read(who); // another device may have made links
+      codes = [this.data, this.base, r ? appData(JSON.parse(r.json)) : emptyData()].flatMap((d) => Object.values(d.feeds ?? {}));
+      if (!(await this.takeDown(who, [...codes, ...this.pending(who)]))) throw new cloud.CloudError("LINKS_UP");
+      if (this.user !== who) throw new cloud.CloudError("LOGGED_OUT");
+      await cloud.deleteAccount(who, shareChanges(this.base, emptyData()), this.data.shared.map((x) => x.id));
+    } catch (e) {
+      this.closing = false;
+      if (this.user === who) {
+        // If the reply got lost the account may be gone. A new token shows that, before any link goes back up.
+        cloud.dropToken();
+        for (const c of codes) this.noteSent(c);
+        this.feedChecks.clear();
+        void this.sync();
+      }
+      throw e;
+    }
+    this.closing = false;
     this.logOut();
   }
 
@@ -140,7 +194,7 @@ class Store {
     for (const k of Object.keys(this.data.feeds ?? {})) if (![...this.data.trips, ...this.data.shared].some((x) => x.id === k)) delete this.data.feeds![k];
     this.data = appData(this.data);
     const gone = had.filter((c) => !Object.values(this.data.feeds ?? {}).includes(c));
-    if (gone.length) this.noteFeeds((n) => void n.drop.push(...gone));
+    this.noteDrops(this.user.uid, (l) => [...l, ...gone]);
     this.dirty = true;
     this.rev++;
     this.cache();
@@ -222,14 +276,93 @@ class Store {
 
   /* ---------- calendar links ---------- */
 
-  private feedNotes(): { sent: Record<string, string>; drop: string[] } {
-    const n = readJson(FEEDS);
-    return { sent: { ...n?.sent }, drop: Array.isArray(n?.drop) ? n.drop.filter(isFeedCode) : [] };
+  private sent(): Record<string, string> {
+    return { ...readJson(FEEDS)?.sent };
   }
-  private noteFeeds(fn: (n: { sent: Record<string, string>; drop: string[] }) => void) {
-    const n = this.feedNotes();
-    fn(n);
-    localStorage.setItem(FEEDS, JSON.stringify(n));
+  private noteSent(code: string, now?: string) {
+    this.drops(); // saves what an older version left in FEEDS
+    const { [code]: _, ...sent } = this.sent();
+    localStorage.setItem(FEEDS, JSON.stringify({ sent: now ? { ...sent, [code]: now } : sent }));
+  }
+
+  private drops(): Record<string, string[]> {
+    const codes = (v: unknown) => (Array.isArray(v) ? v.filter(isFeedCode) : []);
+    const all = Object.fromEntries(Object.entries(readJson(DROPS) ?? {}).map(([uid, l]) => [uid, codes(l)]));
+    const old = readJson(FEEDS), left = codes(old?.drop);
+    if (left.length) {
+      all[ANYONE] = [...new Set([...(all[ANYONE] ?? []), ...left])];
+      localStorage.setItem(DROPS, JSON.stringify(all));
+      localStorage.setItem(FEEDS, JSON.stringify({ sent: old.sent }));
+    }
+    return all;
+  }
+  private noteDrops(uid: string, fn: (codes: string[]) => string[]) {
+    const all = this.drops();
+    all[uid] = [...new Set(fn(all[uid] ?? []))];
+    const left = Object.entries(all).filter(([, l]) => l.length);
+    left.length ? localStorage.setItem(DROPS, JSON.stringify(Object.fromEntries(left))) : localStorage.removeItem(DROPS);
+  }
+  /** Links being made right now, here or in another tab. */
+  private marks(): Record<string, number> {
+    return Object.fromEntries(Object.entries<number>(readJson(STARTING) ?? {}).filter(([c, t]) => this.starting.has(c) || Math.abs(Date.now() - t) < STALE));
+  }
+  private noteStarting(code: string, now?: number) {
+    const { [code]: _, ...rest } = this.marks(), left = now ? { ...rest, [code]: now } : rest;
+    Object.keys(left).length ? localStorage.setItem(STARTING, JSON.stringify(left)) : localStorage.removeItem(STARTING);
+  }
+  /** Links this account still has to take down, and older ones that may be its own. Ones being made count only with `every`. */
+  private pending(who: cloud.Session, every = this.closing): string[] {
+    const all = this.drops(), marks = this.marks();
+    const own = (all[who.uid] ?? []).filter((c) => every || !(c in marks));
+    return [...own, ...(all[ANYONE] ?? []).filter((c) => !this.notMine.has(`${who.uid}/${c}`))];
+  }
+
+  /** Puts a calendar at its link, after any earlier one. `wanted` is asked right before it goes. */
+  private async send(who: cloud.Session, code: string, file: string, wanted: () => boolean): Promise<boolean> {
+    const before = this.sending.get(code);
+    const p = (async () => {
+      await before?.catch(() => {});
+      if (this.closing || this.user !== who || !wanted()) return false;
+      await cloud.writeFeed(who, code, file);
+      return true;
+    })();
+    const done = p.then(() => {}, () => {});
+    this.sending.set(code, done);
+    try {
+      return await p;
+    } finally {
+      if (this.sending.get(code) === done) this.sending.delete(code);
+    }
+  }
+
+  /** Takes links down. True once none of them works anymore; the rest stay noted if they were. */
+  private async takeDown(who: cloud.Session, codes: string[]): Promise<boolean> {
+    const down = await Promise.all([...new Set(codes)].map(async (code) => {
+      await this.sending.get(code);
+      if (this.user !== who) return false; // the login token is no longer this account's
+      try {
+        await cloud.writeFeed(who, code, null);
+      } catch (e) {
+        if (!(e instanceof cloud.CloudError && e.code === "NOT_YOURS")) return false;
+        this.notMine.add(`${who.uid}/${code}`);
+        this.noteDrops(who.uid, (l) => l.filter((c) => c !== code));
+        return true;
+      }
+      for (const uid of [who.uid, ANYONE]) this.noteDrops(uid, (l) => l.filter((c) => c !== code));
+      this.noteStarting(code);
+      // While deleting, this waits: another tab would see it as unsent and turn the link on again.
+      if (!this.closing && this.user === who) this.noteSent(code);
+      return true;
+    }));
+    return down.every(Boolean);
+  }
+
+  /** Before logging out: tries once more to take down links that were turned off. Returns how many may still work. */
+  async finishDrops(wait = 8000): Promise<number> {
+    const who = this.user;
+    if (!who || !this.pending(who, true).length) return 0;
+    await Promise.race([this.takeDown(who, this.pending(who)), new Promise((r) => setTimeout(r, wait))]);
+    return this.pending(who, true).length;
   }
 
   feed = (key: string) => (this.data.feeds?.[key] ? cloud.feedUrl(this.data.feeds[key]!) : undefined);
@@ -237,9 +370,23 @@ class Store {
   /** Makes a private calendar link for a trip. It's saved only once the calendar is there. */
   async startFeed(key: string, d: AppData, t: Trip) {
     const who = this.user!, code = newFeedCode(), file = calendarFile(d, t);
-    await cloud.writeFeed(who, code, file);
+    const forget = () => this.noteDrops(who.uid, (l) => l.filter((c) => c !== code));
+    this.starting.add(code);
+    this.noteStarting(code, Date.now()); // other tabs leave it alone
+    this.noteDrops(who.uid, (l) => [...l, code]); // so it's taken down if this gets interrupted
+    try {
+      if (!(await this.send(who, code, file, () => true)) || this.closing) throw new cloud.CloudError("CLOSING");
+      if (this.user === who) forget(); // before the mark goes
+    } catch (e) {
+      // A refusal means there is no link. Without an answer there may be one.
+      if (e instanceof cloud.CloudError && e.status >= 400 && e.status < 500) forget();
+      throw e;
+    } finally {
+      this.starting.delete(code);
+      this.noteStarting(code);
+    }
     if (this.user !== who) return;
-    this.noteFeeds((n) => void (n.sent[code] = mark(file)));
+    this.noteSent(code, mark(file));
     await this.update((data) => void (data.feeds = { ...data.feeds, [key]: code }));
   }
 
@@ -248,34 +395,27 @@ class Store {
     const code = this.data.feeds?.[key];
     await this.update((data) => void delete data.feeds?.[key]);
     await this.sendFeeds();
-    return !code || !this.feedNotes().drop.includes(code);
+    return !code || !this.drops()[this.user?.uid ?? ""]?.includes(code);
   }
 
   /** Sends a trip to its link if it changed since this browser last did. */
   async sendFeed(key: string, d: AppData, t: Trip) {
     const who = this.user, code = this.data.feeds?.[key];
     if (!who || !code) return;
-    const file = calendarFile(d, t), now = mark(file);
-    if (this.feedNotes().sent[code] === now) return;
-    await cloud.writeFeed(who, code, file);
-    if (this.user !== who) return;
-    if (this.data.feeds?.[key] === code) this.noteFeeds((n) => void (n.sent[code] = now));
-    else this.noteFeeds((n) => void n.drop.push(code)); // turned off meanwhile
+    const file = calendarFile(d, t), now = mark(file), on = () => this.data.feeds?.[key] === code;
+    if (this.sent()[code] === now) return;
+    if ((await this.send(who, code, file, on)) && this.user === who && on()) this.noteSent(code, now);
   }
 
   /** Brings the links of this account's own trips up to date. Whatever fails goes out next time. */
   private async sendFeeds() {
     const who = this.user;
-    if (!who) return;
-    for (const code of this.feedNotes().drop) {
-      try {
-        await cloud.writeFeed(who, code, null);
-      } catch (e) {
-        if (!(e instanceof cloud.CloudError && e.code === "NOT_YOURS")) continue;
-      }
-      if (this.user !== who) return;
-      this.noteFeeds((n) => void ((n.drop = n.drop.filter((c) => c !== code)), delete n.sent[code]));
-    }
+    if (!who || this.closing) return;
+    // Turned off, but that change was lost before it was saved: the link stays off.
+    const off = this.pending(who), lost = Object.entries(this.data.feeds ?? {}).filter(([, c]) => off.includes(c));
+    if (lost.length) await this.update((data) => lost.forEach(([k]) => delete data.feeds?.[k]));
+    await this.takeDown(who, off);
+    if (this.user !== who) return;
     if (this.dirty) return; // the save that follows sends them
     for (const t of [...this.data.trips]) await this.sendFeed(t.id, this.data, t).catch(() => {});
   }
@@ -319,6 +459,9 @@ class Store {
   async membership(id: string): Promise<Member | null | undefined> {
     const [json, me] = await Promise.all([cloud.readInvite(this.user!, id), cloud.readMembership(this.user!, id)]);
     if (!json) return undefined;
+    // They verified their email after asking, so ask again to tell the owner. Never once accepted: that would undo it.
+    if (me && !me.confirmed && !me.verified && (this.email === "verified" || this.email === "google"))
+      await cloud.join(this.user!, id, me.traveler, me.version).catch(() => {}); // the owner just answered, or it's tried again later
     // Someone taken off the trip has to ask again.
     return me?.confirmed && !isOn(readShared(json), me) ? null : me;
   }

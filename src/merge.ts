@@ -27,6 +27,10 @@ function keepSharing(base: Trip[], mine: Trip[], theirs: Trip[]): Trip[] {
   });
 }
 
+/** Deleting a trip elsewhere ended its share, and a link can't be used again. If the trip is kept, it's no longer shared. */
+const dropEnded = (base: Trip[], trips: Trip[], theirs: Trip[]): Trip[] =>
+  trips.map((t) => (t.shareId && !theirs.some((x) => x.id === t.id) && base.some((x) => x.id === t.id && x.shareId === t.shareId) ? { ...t, shareId: undefined } : t));
+
 /** Calendar links, one by one: a link turned on or off on either side stays that way. */
 function links(base: AppData["feeds"] = {}, mine: AppData["feeds"] = {}, theirs: AppData["feeds"] = {}) {
   const out: Record<string, string> = {};
@@ -40,7 +44,7 @@ function links(base: AppData["feeds"] = {}, mine: AppData["feeds"] = {}, theirs:
 export const merge = (base: AppData, mine: AppData, theirs: AppData): AppData => ({
   version: 1,
   travelers: items(base.travelers, mine.travelers, theirs.travelers),
-  trips: items(base.trips, keepSharing(base.trips, mine.trips, theirs.trips), theirs.trips),
+  trips: dropEnded(base.trips, items(base.trips, keepSharing(base.trips, mine.trips, theirs.trips), theirs.trips), theirs.trips),
   shared: items(base.shared, mine.shared, theirs.shared),
   feeds: links(base.feeds, mine.feeds, theirs.feeds),
 });

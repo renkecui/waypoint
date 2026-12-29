@@ -52,12 +52,15 @@ const post = (method: string, body: object) =>
 
 let idToken = "";
 let expires = 0;
+/** Goes up at each logout, so a token that arrives afterwards isn't kept for the next person. */
+let logins = 0;
 
 function keep(token: string, seconds: unknown) {
   idToken = token;
   expires = Date.now() + (Number(seconds) - 60) * 1000;
 }
 export function dropToken() {
+  logins++;
   idToken = "";
   expires = 0;
 }
@@ -77,17 +80,36 @@ export const logInWithGoogle = (r: { token: string; nonce: string }) =>
     requestUri: location.origin,
   });
 export const sendReset = (email: string) => post("sendOobCode", { requestType: "PASSWORD_RESET", email });
+/** Emails a link that proves the address is theirs. */
+export const sendVerification = async (s: Session) => post("sendOobCode", { requestType: "VERIFY_EMAIL", idToken: await token(s) });
 
-async function token(s: Session): Promise<string> {
-  if (idToken && Date.now() < expires) return idToken;
+/** `fresh`: get a new one even if the last still works, because what it says may have changed. */
+async function token(s: Session, fresh = false): Promise<string> {
+  if (!fresh && idToken && Date.now() < expires) return idToken;
+  const login = logins;
   const r = await call(`${TOKEN}?key=${key}`, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: s.refresh }).toString(),
   });
-  keep(r.id_token, r.expires_in);
+  if (login === logins) keep(r.id_token, r.expires_in);
   s.refresh = r.refresh_token;
-  return idToken;
+  return r.id_token;
+}
+
+interface Claims { email: string; email_verified?: boolean; firebase?: { sign_in_provider?: string } }
+function claims(t: string): Claims {
+  const part = t.split(".")[1]!.replace(/-/g, "+").replace(/_/g, "/");
+  return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(part), (c) => c.charCodeAt(0))));
+}
+
+/** "google": Google already checked the address. */
+export type EmailState = "unverified" | "verified" | "google";
+/** Whether the account's email is verified. The login token says so, but an older one doesn't know about a link opened since. */
+export async function emailState(s: Session): Promise<EmailState> {
+  let c = claims(await token(s));
+  if (!c.email_verified) c = claims(await token(s, true));
+  return !c.email_verified ? "unverified" : c.firebase?.sign_in_provider === "google.com" ? "google" : "verified";
 }
 
 /** True when the saved login no longer works and the user has to log in again. */
@@ -162,13 +184,15 @@ export async function readMembership(s: Session, id: string): Promise<Member | n
 
 const NOW = [{ fieldPath: "at", setToServerValue: "REQUEST_TIME" }];
 
-/** Asks to join a trip as one of its travelers. */
-export async function join(s: Session, id: string, traveler: string) {
+/**
+ * Asks to join a trip as one of its travelers. Asking again puts an accepted person back to waiting, so
+ * pass the `version` that was still waiting to send only if the owner hasn't answered since.
+ */
+export async function join(s: Session, id: string, traveler: string, version?: string) {
   // The rules compare these with the login token, so take them from there.
-  const part = (await token(s)).split(".")[1]!.replace(/-/g, "+").replace(/_/g, "/");
-  const t = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(part), (c) => c.charCodeAt(0)))) as { email: string; email_verified?: boolean };
+  const t = claims(await token(s));
   const fields = { email: { stringValue: t.email }, verified: { booleanValue: t.email_verified === true }, traveler: { stringValue: traveler }, status: { stringValue: "pending" } };
-  await commit(s, [{ update: { name: memberName(id, s.uid), fields }, updateTransforms: NOW }]);
+  await commit(s, [{ update: { name: memberName(id, s.uid), fields }, updateTransforms: NOW, ...(version ? { currentDocument: { updateTime: version } } : {}) }]);
 }
 
 /** Notes that this account just opened the trip. */
@@ -181,16 +205,22 @@ export const confirmMember = (s: Session, id: string, m: Member) =>
 
 export const removeMember = (s: Session, id: string, uid: string) => commit(s, [{ delete: memberName(id, uid) }]);
 
-export const writeShares = (s: Session, shares: ShareChange[]) => commit(s, shares.flatMap((x) => shareWrites(s, x)));
+export const writeShares = async (s: Session, shares: ShareChange[]) => commit(s, await allWrites(s, shares));
 
-/** Turning a link off also deletes its list of people. */
-async function memberDeletes(s: Session, shares: ShareChange[]) {
-  const lists = await Promise.all(shares.filter((x) => x.json === null).map((x) =>
-    readMembers(s, x.id).then((l) => l.map((m) => ({ delete: memberName(x.id, m.uid) })), (e) => {
-      if (e instanceof CloudError && e.status === 403) return []; // the link is already off
-      throw e;
-    })));
-  return lists.flat();
+/** Everything to save for these shares. Turning a link off also deletes its list of people. */
+async function allWrites(s: Session, shares: ShareChange[]): Promise<object[]> {
+  const writes = await Promise.all(shares.map(async (x) => {
+    if (x.json !== null) return shareWrites(s, x);
+    try {
+      return [...(await readMembers(s, x.id)).map((m) => ({ delete: memberName(x.id, m.uid) })), ...shareWrites(s, x)];
+    } catch (e) {
+      if (!(e instanceof CloudError && e.status === 403)) throw e;
+      // Refused because the link is already off? Then there's nothing left to delete.
+      if ((await getFields(s, `invites/${x.id}`))?.owner?.stringValue === s.uid) throw e;
+      return [];
+    }
+  }));
+  return writes.flat();
 }
 
 /**
@@ -199,28 +229,36 @@ async function memberDeletes(s: Session, shares: ShareChange[]) {
  */
 export async function write(s: Session, json: string, version: string | null, shares: ShareChange[]): Promise<string> {
   const update = { update: { name: `${ROOT}/users/${s.uid}`, fields: { json: { stringValue: json } } }, currentDocument: version ? { updateTime: version } : { exists: false } };
-  const writes = [update, ...(await memberDeletes(s, shares)), ...shares.flatMap((x) => shareWrites(s, x))];
-  const r = await commit(s, writes);
-  return r.writeResults[0].updateTime;
+  const writes = [update, ...(await allWrites(s, shares))];
+  try {
+    return (await commit(s, writes)).writeResults[0].updateTime;
+  } catch (e) {
+    // Also refused when another device saved first and ended a share this one still has.
+    if (e instanceof CloudError && e.status === 403 && ((await read(s))?.version ?? null) !== version) throw new CloudError("ABORTED");
+    throw e;
+  }
 }
 
-const shareWrites = (s: Session, x: ShareChange) =>
-  Object.entries({ shares: x.json, invites: x.json && (x.invite ?? "{}") }).map(([kind, json]) =>
+/** `codes` notes that the code has been used. It stays when the share ends, so the rules never let anyone reuse the link. */
+const shareWrites = (s: Session, x: ShareChange) => [
+  { update: { name: `${ROOT}/codes/${x.id}`, fields: {} } },
+  ...Object.entries({ shares: x.json, invites: x.json && (x.invite ?? "{}") }).map(([kind, json]) =>
     json === null
       ? { delete: `${ROOT}/${kind}/${x.id}` }
       : { update: { name: `${ROOT}/${kind}/${x.id}`, fields: {
           owner: { stringValue: s.uid }, json: { stringValue: json },
           ...(kind === "shares" ? { people: { arrayValue: { values: (x.people ?? []).map((p) => ({ stringValue: p })) } } } : {}),
-        } } });
+        } } }),
+];
 
 /** Deletes the login first: Firebase refuses that when the login is old, and then nothing is lost. */
 export async function deleteAccount(s: Session, shares: ShareChange[], joined: string[]) {
   const t = await token(s);
-  const members = await memberDeletes(s, shares);
+  const ended = await allWrites(s, shares);
   await post("delete", { idToken: t });
   const headers = { Authorization: `Bearer ${t}`, "Content-Type": "application/json" };
   const mine = joined.map((id) => ({ delete: memberName(id, s.uid) }));
-  const writes = [{ delete: `${ROOT}/users/${s.uid}` }, ...mine, ...members, ...shares.flatMap((x) => shareWrites(s, x))];
+  const writes = [{ delete: `${ROOT}/users/${s.uid}` }, ...mine, ...ended];
   await call(`${DOCS}:commit`, { method: "POST", headers, body: JSON.stringify({ writes }) });
 }
 

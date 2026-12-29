@@ -21,14 +21,14 @@ test("the shared copy leaves out points, member numbers, profile notes and every
   expect(v.travelers.map((t) => t.name)).toEqual(["Ada"]);
 });
 test("links are a short title and a code, and only the code counts", () => {
-  expect(newShareId()).toMatch(/^[2-9a-km-np-z]{6}$/);
+  expect(newShareId()).toMatch(/^[2-9a-km-np-z]{10}$/);
   const path = (t: string, c = id) => sharePath(t, c).replace("#/shared/", "").replace(c, "CODE");
   expect(path("Asia 2027")).toBe("asia27-CODE");
   expect(path("2027 The Été à Zürich!")).toBe("ete27-CODE");
   expect(path("Supercalifragilistic trip")).toBe("supercal-CODE");
   expect(path("首尔")).toBe("CODE");
   const old = "0123456789abcdef0123456789abcdef01234567";
-  for (const c of [id, "9phyi5wppz", old]) {
+  for (const c of [id, "9phyi5", old]) {
     expect(isShareId(c)).toBe(true);
     for (const part of [c, `asia-2027-${c}`, `renamed-${c}`]) expect(shareCode(part)).toBe(c);
   }

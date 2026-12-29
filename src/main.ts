@@ -11,7 +11,7 @@ import { sampleData } from "./data/sample";
 import { admit, memberName, newPerson, newShareId, shareCode, shareLink, sharePath } from "./share";
 import { store } from "./store";
 import { download, $, uid } from "./ui";
-import { accountPage, loginPage, STATUS, type LoginMode } from "./views/account";
+import { accountPage, loginPage, mailError, STATUS, type LoginMode, type Mail } from "./views/account";
 import { hasPlace, mapUrl, MAX_PLACES, readLink, readPasted, readSavedFile, type Saved } from "./places";
 import { cityPage, importForm, placeForm, readPlaceForm, readReview, reviewForm, sortSaved, type Draft } from "./views/city";
 import { connectDialog } from "./views/calendar";
@@ -100,7 +100,7 @@ function renderPage(): void {
     else (html = travelersList(d())), (title = "Travelers");
   } else if (section === "account") {
     setNav("account");
-    html = accountPage(store.user.email, STATUS[store.status], { travelers: d().travelers.length, trips: d().trips.length });
+    html = accountPage(store.user.email, STATUS[store.status], { travelers: d().travelers.length, trips: d().trips.length }, store.email, mail);
     title = "Account";
   } else if (section === "shared") {
     setNav("trips");
@@ -176,15 +176,38 @@ const members = new Map<string, Member[]>();
 async function refreshPeople() {
   const who = store.user;
   if (!who || !store.ready || store.unsaved) return;
-  const before = JSON.stringify([[...members], [...standing]]);
+  const state = () => JSON.stringify([[...members], [...standing], store.email === "unverified"]), before = state();
+  await store.checkEmail();
   await Promise.all([
     ...d().trips.flatMap((t) => (t.shareId ? [store.members(t.shareId).then((l) => void members.set(t.shareId!, l))] : [])),
     ...d().shared.map((x) => store.membership(x.id).then((m) => void standing.set(x.id, m === undefined ? "off" : standingOf(m)))),
   ].map((p) => p.catch(() => {}))); // offline: keep what we have
   if (store.user !== who) return;
-  if (JSON.stringify([[...members], [...standing]]) !== before && !busy() && route()[0] !== "shared") rerender();
+  if (state() !== before && !busy() && route()[0] !== "shared") rerender();
   showMembers();
   void store.sendSharedFeeds(standing);
+}
+
+const NO_MAIL: Mail = { sent: false, message: "", wait: false };
+let mail = NO_MAIL;
+/** Sends the verification email. Firebase limits how often, so the button rests for a minute after each. */
+async function verifyEmail() {
+  const who = store.user;
+  if (!who || mail.wait) return;
+  const { sent } = mail, show = (m: Mail) => {
+    if (store.user !== who) return;
+    mail = m;
+    if (route()[0] === "account" && !busy()) rerender();
+  };
+  show({ sent, message: "Sending…", wait: true });
+  try {
+    await store.sendVerification();
+    show({ sent: true, message: "Email sent. If it isn't there in a few minutes, check your spam folder.", wait: true });
+  } catch (err) {
+    const code = err instanceof CloudError ? err.code : "";
+    show({ sent, message: mailError(code), wait: code === "TOO_MANY_ATTEMPTS_TRY_LATER" });
+  }
+  if (mail.wait) setTimeout(() => show({ ...mail, wait: false }), 60_000);
 }
 
 const asks = () => d().trips.flatMap((trip) => (members.get(trip.shareId ?? "") ?? []).filter((m) => !m.confirmed).map((m) => ({ trip, m })));
@@ -292,6 +315,7 @@ document.addEventListener("submit", async (e) => {
         button.disabled = false;
         return flash((err as CloudError).code === "NETWORK" ? "No connection. Try again." : "Couldn't send your request. Reload and try again.");
       }
+      if (store.email === "unverified") flash("Request sent. Verify your email under Account, so the owner knows it's you.");
       shared.changing = undefined;
       await loadShared(id);
       return rerender();
@@ -308,6 +332,8 @@ document.addEventListener("submit", async (e) => {
         } else {
           await store.logIn(email, String(fd.get("password") ?? ""), mode === "create");
           login = { mode: "login" };
+          // The account works either way, and the Account page can send it again.
+          if (mode === "create") void verifyEmail().then(() => mail.sent && flash("We emailed you a link to verify your address."));
         }
       } catch (err) {
         login = { mode, email, message: loginError(err) };
@@ -734,19 +760,35 @@ document.addEventListener("click", async (e) => {
       render();
       await store.sync();
       return render();
-    case "log-out":
+    case "log-out": {
+      const button = el as HTMLButtonElement;
+      button.disabled = true;
       if (store.unsaved) await store.sync();
-      if (store.unsaved && !confirm("Some changes haven't been saved to your account yet and would be lost. Log out anyway?")) return;
+      const stay = () => void (button.disabled = false);
+      if (store.unsaved && !confirm("Some changes haven't been saved to your account yet and would be lost. Log out anyway?")) return stay();
+      const up = await store.finishDrops();
+      const which = up === 1 ? "A calendar link you turned off may still work" : `${up} calendar links you turned off may still work`;
+      if (up && !confirm(`${which}, because Waypoint couldn't reach the calendar service. It will try again the next time you log in to this account in this browser. Log out anyway?`)) return stay();
       history.replaceState(null, "", "#/login");
       return store.logOut();
-    case "delete-account":
+    }
+    case "verify-email":
+      return verifyEmail();
+    case "delete-account": {
       if (!confirm("Delete your account and all its trips, on every device? Download a backup first if you want to keep them. This can't be undone.")) return;
+      const button = el as HTMLButtonElement;
+      button.disabled = true;
       try {
         await store.deleteAccount();
       } catch (err) {
-        flash((err as CloudError).code === "CREDENTIAL_TOO_OLD_LOGIN_AGAIN" ? "Log out and back in, then try again." : "Couldn't delete the account. Try again.");
+        button.disabled = false;
+        const code = (err as CloudError).code;
+        void refreshPeople(); // turns links for trips others share on again
+        if (code === "LINKS_UP") return alert("Your account wasn't deleted, because a calendar link couldn't be turned off and would have stayed public. Check your internet and try again.");
+        flash(code === "CREDENTIAL_TOO_OLD_LOGIN_AGAIN" ? "Log out and back in, then try again." : "Couldn't delete the account. Try again.");
       }
       return;
+    }
     case "add-old": {
       const text = store.oldData();
       if (!text || !(await addBackup(text))) return;
@@ -921,7 +963,7 @@ function flash(msg: string) {
     n.popover = "manual";
     n.showPopover();
   }
-  setTimeout(() => n.remove(), 2600);
+  setTimeout(() => n.remove(), Math.max(2600, msg.length * 70));
 }
 
 /** Don't redraw over a form someone is filling in; the next page they open shows the update. */
@@ -933,6 +975,7 @@ store.listen(
   () => {
     if (!store.user) {
       shared = {};
+      mail = NO_MAIL;
       chat.clear();
       members.clear();
       standing.clear();
@@ -970,7 +1013,7 @@ function checkShares() {
 // Answers from the other side show up without a reload.
 setInterval(() => {
   const waiting = route()[0] === "shared" && !shared.data;
-  if (!document.hidden && store.user && (waiting || d().trips.some((t) => t.shareId))) checkShares();
+  if (!document.hidden && store.user && (waiting || d().trips.some((t) => t.shareId) || (route()[0] === "account" && store.email === "unverified"))) checkShares();
 }, 30_000);
 /** The calendar opens on its usual day, not the one picked last time. */
 const forgetDays = () => Object.keys(sessionStorage).forEach((k) => k.startsWith("waypoint:day:") && sessionStorage.removeItem(k));
