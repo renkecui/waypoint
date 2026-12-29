@@ -115,7 +115,7 @@ export function tripForm(d: AppData, t?: Trip, saved = true): string {
         </div>
       </div>
       <div class="card">
-        <p class="kicker">Destinations, in order</p>
+        <p class="kicker">Cities, in order</p>
         <div id="city-rows">${(t?.cities.length ? t.cities : [undefined]).map((c) => cityRow(c)).join("")}</div>
         <button type="button" class="btn ghost" data-action="add-city">+ Add city</button>
         <p class="muted small" id="nights-sum"></p>
@@ -253,7 +253,7 @@ export function tripPage(d: AppData, t: Trip, tab: TripTab, viewing?: string, as
 
 function overview(t: Trip, ro: boolean, base: string): string {
   const stays = cityStays(t);
-  if (!t.cities.length) return `<div class="empty card"><h2>No cities yet</h2>${ro ? "" : `<a class="btn" href="#/trips/${esc(t.id)}/edit">Add destinations</a>`}</div>`;
+  if (!t.cities.length) return `<div class="empty card"><h2>No cities yet</h2>${ro ? "" : `<a class="btn" href="#/trips/${esc(t.id)}/edit">Add cities</a>`}</div>`;
   return `<div class="ov">
     <div class="card"><p class="kicker">Route</p>${routeMap(t)}</div>
     <aside class="card ov-side" aria-label="Nights in each city">

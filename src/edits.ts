@@ -275,15 +275,15 @@ export function differences(d: AppData, a: Trip, b: Trip): Difference[] {
   moved("Name", a.title, b.title);
   const when = (t: Trip) => (t.startDate ? fmtRange(t.startDate, t.endDate) : `${t.durationDays ?? 0} days`);
   moved("Dates", when(a), when(b));
-  moved("Target ticket price", money(a.budget.targetPerTicketUsd), money(b.budget.targetPerTicketUsd));
-  moved("Highest ticket price", money(a.budget.capPerTicketUsd), money(b.budget.capPerTicketUsd));
+  moved("Target per ticket", money(a.budget.targetPerTicketUsd), money(b.budget.targetPerTicketUsd));
+  moved("Hard cap per ticket", money(a.budget.capPerTicketUsd), money(b.budget.capPerTicketUsd));
   moved("Most connections", a.budget.maxConnections, b.budget.maxConnections);
 
   const ac = by(a.cities), bc = by(b.cities);
   for (const c of a.cities) if (!bc.has(c.id)) say("remove", `${c.name}, ${nights(c.nights)}`);
   b.cities.forEach((c, i) => {
     const was = ac.get(c.id);
-    if (!was) return say("add", `${c.name}, ${nights(c.nights)}, ${i ? `after ${b.cities[i - 1]!.name}` : "first stop"}${c.plan ? `: ${c.plan}` : ""}`);
+    if (!was) return say("add", `${c.name}, ${nights(c.nights)}, ${i ? `after ${b.cities[i - 1]!.name}` : "first city"}${c.plan ? `: ${c.plan}` : ""}`);
     moved(c.name, nights(was.nights), nights(c.nights));
     moved(`${c.name} plan`, was.plan, c.plan);
   });

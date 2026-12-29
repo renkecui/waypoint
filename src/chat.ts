@@ -25,7 +25,7 @@ const TROUBLE: Record<string, string> = {
   ALL_USED: "The chat has used up its free allowance for today. You can still edit the trip yourself.",
   TOO_BIG: "This trip is too big for the chat. You can still edit it yourself.",
   SLOW_DOWN: "That was a lot of requests at once. Wait ten minutes, then try again.",
-  VERIFY_EMAIL: "Confirm your email address to use the chat. You can still edit the trip yourself.",
+  VERIFY_EMAIL: "Verify your email under Account to use the chat. You can still edit the trip yourself.",
   LOG_IN: "Your login needs a refresh. Reload the page and try again.",
 };
 const MARK: Record<Difference["kind"], string> = { add: "+", remove: "−", change: "→", note: "!" };
