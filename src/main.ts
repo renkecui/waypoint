@@ -315,7 +315,7 @@ document.addEventListener("submit", async (e) => {
         button.disabled = false;
         return flash((err as CloudError).code === "NETWORK" ? "No connection. Try again." : "Couldn't send your request. Reload and try again.");
       }
-      if (store.email === "unverified") flash("Request sent. Verify your email under Account, so the owner knows it's you.");
+      if (store.email === "unverified") flash("Request sent. Verify your email under Account, so the trip's creator knows it's you.");
       shared.changing = undefined;
       await loadShared(id);
       return rerender();

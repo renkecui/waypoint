@@ -22,7 +22,7 @@ export function hotelRow(h: HotelStay, city: string, ro: boolean): string {
 export function hotelsTab(t: Trip, ro = false): string {
   const stays = cityStays(t);
   const lost = t.hotels.filter((h) => !t.cities.some((c) => c.id === h.cityId)).sort(byCheckIn);
-  if (!stays.length && !lost.length) return `<div class="empty card"><h2>No cities yet</h2>${ro ? "" : `<p class="muted">Hotels are grouped by city.</p><a class="btn" href="#/trips/${esc(t.id)}/edit">Add destinations</a>`}</div>`;
+  if (!stays.length && !lost.length) return `<div class="empty card"><h2>No cities yet</h2>${ro ? "" : `<p class="muted">Hotels are grouped by city.</p><a class="btn" href="#/trips/${esc(t.id)}/edit">Add cities</a>`}</div>`;
   const total = t.cities.reduce((n, c) => n + c.nights, 0);
   const done = t.cities.reduce((n, c) => n + bookedNights(t, c.id), 0);
   const booked = t.hotels.filter((h) => h.booked);
