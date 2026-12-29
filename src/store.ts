@@ -186,7 +186,8 @@ class Store {
     this.onStatus();
   }
 
-  async update(fn: (d: AppData) => void) {
+  /** Changes the data in this browser at once and starts sending it. Use `save` to know when the account has it. */
+  update(fn: (d: AppData) => void): void {
     if (!this.user) return;
     const had = Object.values(this.data.feeds ?? {});
     fn(this.data);
@@ -199,6 +200,26 @@ class Store {
     this.rev++;
     this.cache();
     void this.sync();
+  }
+
+  /** Changes one of this account's own trips. False when it isn't there anymore, and then nothing happens. */
+  editTrip(id: string | undefined, change: (t: Trip) => void): boolean {
+    if (!this.user || !this.data.trips.some((t) => t.id === id)) return false;
+    this.update((d) => change(d.trips.find((t) => t.id === id)!));
+    return true;
+  }
+
+  /** Sends what's unsaved. True once the account has it; false when offline, refused or logged out meanwhile. */
+  async save(): Promise<boolean> {
+    const who = this.user;
+    if (this.dirty) await this.sync();
+    return !!who && this.user === who && !this.dirty;
+  }
+
+  /** Tries again after the account's copy couldn't be loaded. */
+  retry(): Promise<void> {
+    this.status = "synced";
+    return this.sync();
   }
 
   ask(body: object) {
@@ -387,13 +408,13 @@ class Store {
     }
     if (this.user !== who) return;
     this.noteSent(code, mark(file));
-    await this.update((data) => void (data.feeds = { ...data.feeds, [key]: code }));
+    this.update((data) => void (data.feeds = { ...data.feeds, [key]: code }));
   }
 
   /** Turns a link off. True once it no longer works; otherwise it's tried again later. */
   async stopFeed(key: string): Promise<boolean> {
     const code = this.data.feeds?.[key];
-    await this.update((data) => void delete data.feeds?.[key]);
+    this.update((data) => void delete data.feeds?.[key]);
     await this.sendFeeds();
     return !code || !this.drops()[this.user?.uid ?? ""]?.includes(code);
   }
@@ -413,7 +434,7 @@ class Store {
     if (!who || this.closing) return;
     // Turned off, but that change was lost before it was saved: the link stays off.
     const off = this.pending(who), lost = Object.entries(this.data.feeds ?? {}).filter(([, c]) => off.includes(c));
-    if (lost.length) await this.update((data) => lost.forEach(([k]) => delete data.feeds?.[k]));
+    if (lost.length) this.update((data) => lost.forEach(([k]) => delete data.feeds?.[k]));
     await this.takeDown(who, off);
     if (this.user !== who) return;
     if (this.dirty) return; // the save that follows sends them
@@ -494,7 +515,7 @@ class Store {
   /** Adds trips and travelers the account doesn't have yet. Returns how many trips were added. */
   async add(from: AppData): Promise<number> {
     const before = this.data.trips.length;
-    await this.update((d) => {
+    this.update((d) => {
       const fresh = <T extends { id: string }>(have: T[], more: T[]) => more.filter((x) => !have.some((h) => h.id === x.id));
       d.travelers.push(...fresh(d.travelers, from.travelers));
       d.trips.push(...fresh(d.trips, from.trips).map((t) => ({ ...t, shareId: undefined }))); // the link stays with whoever made it

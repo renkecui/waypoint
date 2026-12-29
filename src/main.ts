@@ -3,7 +3,8 @@ import { calendarFile } from "./calendar";
 import { startChat } from "./chat";
 import { CloudError, sendReset } from "./cloud";
 import { configured } from "./config";
-import { kindOf, twins } from "./flights";
+import { lostBookings, put, removeTraveler } from "./changes";
+import { kindOf } from "./flights";
 import { bookRide, companions, lockedWith, lockRide, removeRide, saveRide, type Way } from "./together";
 import { saveHotel } from "./hotels";
 import { finishGoogle, startGoogle } from "./google";
@@ -161,7 +162,7 @@ async function loadShared(id: string) {
     // It joins their trips as soon as they open the link.
     const entry = { id, title: t.title, startDate: t.startDate, endDate: t.endDate };
     if (JSON.stringify(d().shared.find((x) => x.id === id)) !== JSON.stringify(entry))
-      await store.update((data) => void (data.shared = [entry, ...data.shared.filter((x) => x.id !== id)]));
+      store.update((data) => void (data.shared = [entry, ...data.shared.filter((x) => x.id !== id)]));
   }
   if (next.data) void store.sendFeed(id, next.data, next.data.trips[0]!).catch(() => {});
   if (changed && route()[0] === "shared" && !dlg.open) rerender();
@@ -219,13 +220,13 @@ async function acceptAs(share: string, m: Member, traveler: string) {
   try {
     await store.confirm(share, as);
     const going = new Set(d().trips.find((x) => x.shareId === share)?.travelers.map((x) => x.travelerId));
-    await store.update((data) => admit(data, share, as));
+    store.update((data) => admit(data, share, as));
     // Open settings list who's going; add the new person there too, or Save would take them off again.
     const trip = d().trips.find((x) => x.shareId === share);
     if (trip && document.querySelector<HTMLElement>("#trip-form")?.dataset.id === trip.id)
       for (const x of trip.travelers) if (!going.has(x.travelerId)) $("#tt-rows").insertAdjacentHTML("beforeend", travelerRowHtml(d(), x));
-    await store.sync();
-    flash(m.confirmed ? `${m.email} is now ${name}.` : `${name} can now see the trip.`);
+    const saved = await store.save();
+    flash(m.confirmed ? `${m.email} is now ${name}.` : saved ? `${name} can now see the trip.` : `${name} can see the trip once your changes are saved.`);
   } catch (err) {
     flash((err as CloudError).code === "NETWORK" ? "No connection. Try again." : "Something changed on their side. Check it and try again.");
   }
@@ -239,7 +240,7 @@ const chat = startChat($("#chat"), {
   data: d,
   ask: (body) => store.ask(body),
   save: async (t) => {
-    await store.update((data) => void (data.trips[data.trips.findIndex((x) => x.id === t.id)] = t));
+    store.update((data) => put(data.trips, t));
     rerender();
   },
 });
@@ -343,19 +344,13 @@ document.addEventListener("submit", async (e) => {
     case "traveler-form": {
       const existing = d().travelers.find((t) => t.id === form.dataset.id);
       const t = readTravelerForm(form, existing);
-      await store.update((data) => {
-        const i = data.travelers.findIndex((x) => x.id === t.id);
-        i >= 0 ? (data.travelers[i] = t) : data.travelers.push(t);
-      });
+      store.update((data) => put(data.travelers, t));
       return go(`#/travelers/${t.id}`);
     }
     case "trip-form": {
       const existing = tripOf(form.dataset.id);
       const t = readTripForm(form, existing);
-      await store.update((data) => {
-        const i = data.trips.findIndex((x) => x.id === t.id);
-        i >= 0 ? (data.trips[i] = t) : data.trips.unshift(t);
-      });
+      store.update((data) => put(data.trips, t, "first"));
       return go(`#/trips/${t.id}`);
     }
     case "flight-form": {
@@ -365,7 +360,7 @@ document.addEventListener("submit", async (e) => {
       const f = readFlightForm(form), way = String(new FormData(form).get("way")) as Way, who = [...form.querySelectorAll<HTMLInputElement>('[name="who"]:checked')].map((x) => x.value);
       const save = (trip: Trip) => saveRide(trip, form.dataset.id || undefined, f, way, who, uid);
       if (!maySave(t, form.dataset.id, save)) return;
-      await store.update((data) => save(data.trips.find((x) => x.id === t.id)!));
+      store.editTrip(t.id, save);
       dlg.close();
       return rerender();
     }
@@ -380,14 +375,14 @@ document.addEventListener("submit", async (e) => {
         out.reportValidity();
         return;
       }
-      await store.update((data) => saveHotel(data.trips.find((x) => x.id === t.id)!, h));
+      store.editTrip(t.id, (trip) => saveHotel(trip, h));
       dlg.close();
       return rerender();
     }
     case "city-notes-form": {
       const notes = String(new FormData(form).get("notes") ?? "");
-      await store.update((data) => {
-        const c = data.trips.find((x) => x.id === id)?.cities.find((x) => x.id === form.dataset.city);
+      store.editTrip(id, (trip) => {
+        const c = trip.cities.find((x) => x.id === form.dataset.city);
         if (c) c.notes = notes;
       });
       return flash("Notes saved");
@@ -403,10 +398,7 @@ document.addEventListener("submit", async (e) => {
       }
       if (!was && t.places.length >= MAX_PLACES) return flash(`A trip can have ${MAX_PLACES} places.`);
       const p = { ...readPlaceForm(form, was), id: was?.id ?? uid() };
-      await store.update((data) => {
-        const list = data.trips.find((x) => x.id === t.id)!.places, i = list.findIndex((x) => x.id === p.id);
-        i >= 0 ? (list[i] = p) : list.push(p);
-      });
+      store.editTrip(t.id, (trip) => put(trip.places, p));
       dlg.close();
       return rerender();
     }
@@ -443,8 +435,7 @@ document.addEventListener("submit", async (e) => {
       const room = MAX_PLACES - t.places.length;
       if (places.length > room) return flash(`A trip can have ${MAX_PLACES} places, so there's room for ${room} more.`);
       let added = 0;
-      await store.update((data) => {
-        const trip = data.trips.find((x) => x.id === t.id)!;
+      store.editTrip(t.id, (trip) => {
         // Checked again: the city may have been changed to one that already has it.
         for (const p of places) if (!hasPlace(trip.places, p)) trip.places.push({ ...p, id: uid() }), added++;
       });
@@ -456,16 +447,13 @@ document.addEventListener("submit", async (e) => {
     case "todo-form": {
       const text = String(new FormData(form).get("text") ?? "").trim();
       if (!text) return;
-      await store.update((data) => data.trips.find((x) => x.id === id)?.todos.push({ id: uid(), text, done: false }));
+      store.editTrip(id, (trip) => void trip.todos.push({ id: uid(), text, done: false }));
       rerender();
       return (document.querySelector<HTMLInputElement>('#todo-form [name="text"]'))?.focus();
     }
     case "notes-form": {
       const notes = String(new FormData(form).get("notes") ?? "");
-      await store.update((data) => {
-        const t = data.trips.find((x) => x.id === id);
-        if (t) t.notes = notes;
-      });
+      store.editTrip(id, (trip) => void (trip.notes = notes));
       return flash("Notes saved");
     }
   }
@@ -485,13 +473,10 @@ function someoneChosen(form: HTMLFormElement): boolean {
 
 /** Asks first when a change would untick or delete a booked flight other than by the Booked box itself. */
 function maySave(t: Trip, id: string | undefined, change: (trip: Trip) => void): boolean {
-  const next = structuredClone(t), f = t.flights.find((x) => x.id === id), own = f ? companions(t, f).map((x) => x.id) : [];
-  change(next);
-  const lost = t.flights.filter((x) => x.booked && !next.flights.some((y) => y.id === x.id && (y.booked || own.includes(y.id))))
-    .filter((x) => !t.flights.some((y) => y.id !== x.id && twins(x, y) && next.flights.some((z) => z.id === y.id))); // its double is still there
-  return !lost.length || confirm(lost.map((x) => {
+  const lost = lostBookings(t, id, change);
+  return !lost.length || confirm(lost.map(({ flight: x, takenOff }) => {
     const name = d().travelers.find((p) => x.groupKey.endsWith(`:${p.id}`))?.name, what = `${x.label}${name ? ` for ${name}` : ""}`;
-    return own.includes(x.id) ? `${what} is marked as booked. Take them off it anyway?` : `${what} is marked as booked. Switch to this one instead?`;
+    return takenOff ? `${what} is marked as booked. Take them off it anyway?` : `${what} is marked as booked. Switch to this one instead?`;
   }).join("\n"));
 }
 
@@ -531,19 +516,13 @@ document.addEventListener("click", async (e) => {
     case "delete-traveler": {
       const p = d().travelers.find((x) => x.id === el.dataset.id);
       if (!p || !confirm(`Delete ${p.name}? They'll be removed from all trips. This can't be undone.`)) return;
-      await store.update((data) => {
-        data.travelers = data.travelers.filter((x) => x.id !== p.id);
-        for (const trip of data.trips) {
-          trip.travelers = trip.travelers.filter((x) => x.travelerId !== p.id);
-          trip.flights = trip.flights.filter((f) => !f.groupKey.endsWith(`:${p.id}`));
-        }
-      });
+      store.update((data) => removeTraveler(data, p.id));
       return go("#/travelers");
     }
     case "delete-trip": {
       const trip = tripOf(el.dataset.id);
       if (!trip || !confirm(`Delete "${trip.title}"? This can't be undone.`)) return;
-      await store.update((data) => void (data.trips = data.trips.filter((x) => x.id !== trip.id)));
+      store.update((data) => void (data.trips = data.trips.filter((x) => x.id !== trip.id)));
       return go("#/trips");
     }
     case "add-flight":
@@ -556,7 +535,7 @@ document.addEventListener("click", async (e) => {
       const f = t?.flights.find((x) => x.id === el.dataset.id);
       if (!t || !f) return;
       if (!confirm(`Delete this ${kindOf(f)}${companions(t, f).length > 1 ? " for everyone on it" : ""}?`)) return;
-      await store.update((data) => removeRide(data.trips.find((x) => x.id === t.id)!, f));
+      store.editTrip(t.id, (trip) => removeRide(trip, f));
       dlg.close();
       return rerender();
     }
@@ -632,10 +611,7 @@ document.addEventListener("click", async (e) => {
     }
     case "delete-place": {
       if (!t || !confirm("Delete this place?")) return;
-      await store.update((data) => {
-        const trip = data.trips.find((x) => x.id === t.id)!;
-        trip.places = trip.places.filter((x) => x.id !== el.dataset.id);
-      });
+      store.editTrip(t.id, (trip) => void (trip.places = trip.places.filter((x) => x.id !== el.dataset.id)));
       dlg.close();
       return rerender();
     }
@@ -649,10 +625,7 @@ document.addEventListener("click", async (e) => {
     }
     case "delete-hotel": {
       if (!t || !confirm("Delete this hotel?")) return;
-      await store.update((data) => {
-        const trip = data.trips.find((x) => x.id === t.id)!;
-        trip.hotels = trip.hotels.filter((x) => x.id !== el.dataset.id);
-      });
+      store.editTrip(t.id, (trip) => void (trip.hotels = trip.hotels.filter((x) => x.id !== el.dataset.id)));
       dlg.close();
       return rerender();
     }
@@ -661,7 +634,7 @@ document.addEventListener("click", async (e) => {
       const f = t?.flights.find((x) => x.id === el.dataset.id);
       if (!t || !f || !maySave(t, f.id, (trip) => lockRide(trip, f))) return;
       const keys = lockedWith(t, f).map((x) => x.groupKey);
-      await store.update((data) => lockRide(data.trips.find((x) => x.id === t.id)!, f));
+      store.editTrip(t.id, (trip) => lockRide(trip, f));
       for (const k of keys) sessionStorage.removeItem(`waypoint:showall:${t.id}:${k}`);
       if (dlg.open) dlg.close();
       return rerender();
@@ -674,10 +647,7 @@ document.addEventListener("click", async (e) => {
       return rerender();
     }
     case "del-todo":
-      await store.update((data) => {
-        const trip = data.trips.find((x) => x.id === id);
-        if (trip) trip.todos = trip.todos.filter((x) => x.id !== el.dataset.id);
-      });
+      store.editTrip(id, (trip) => void (trip.todos = trip.todos.filter((x) => x.id !== el.dataset.id)));
       return rerender();
     case "go-city": {
       const card = document.getElementById(`city-${el.dataset.n}`);
@@ -695,14 +665,14 @@ document.addEventListener("click", async (e) => {
       const on = action === "share-on";
       if (!on && !confirm("Stop sharing? The link will stop working for everyone who has it.")) return;
       if (!on) history.replaceState(null, "", `#/trips/${t.id}/edit`);
-      await store.update((data) => void (data.trips.find((x) => x.id === t.id)!.shareId = on ? newShareId() : undefined));
-      await store.sync();
+      store.editTrip(t.id, (trip) => void (trip.shareId = on ? newShareId() : undefined));
+      const saved = await store.save();
       // Only this card: the form below may have changes that aren't saved yet.
       const card = document.querySelector("#sharing"), now = tripOf(t.id);
-      if (card && now) card.outerHTML = shareCard(now, !store.unsaved);
+      if (card && now) card.outerHTML = shareCard(now, saved);
       void loadMembers();
       if (on) return;
-      return flash(store.unsaved ? "The link stops working once you're back online." : "Sharing is off.");
+      return flash(saved ? "Sharing is off." : "The link stops working once you're back online.");
     }
     case "share-copy": {
       if (!t?.shareId) return;
@@ -724,7 +694,7 @@ document.addEventListener("click", async (e) => {
       }
       if (shared.id === el.dataset.id) shared = {};
       standing.delete(el.dataset.id!);
-      await store.update((data) => void (data.shared = data.shared.filter((x) => x.id !== el.dataset.id)));
+      store.update((data) => void (data.shared = data.shared.filter((x) => x.id !== el.dataset.id)));
       return rerender();
     case "invite-change":
       shared.changing = true;
@@ -755,17 +725,19 @@ document.addEventListener("click", async (e) => {
     case "login-mode":
       login = { mode: el.dataset.modeTo as LoginMode, email: document.querySelector<HTMLInputElement>('#login-form [name="email"]')?.value };
       return render();
-    case "retry":
-      store.status = "synced";
+    case "retry": {
+      const loaded = store.retry();
       render();
-      await store.sync();
+      await loaded;
       return render();
+    }
     case "log-out": {
       const button = el as HTMLButtonElement;
       button.disabled = true;
-      if (store.unsaved) await store.sync();
+      const saved = await store.save();
+      if (!store.user) return; // the login ended meanwhile
       const stay = () => void (button.disabled = false);
-      if (store.unsaved && !confirm("Some changes haven't been saved to your account yet and would be lost. Log out anyway?")) return stay();
+      if (!saved && !confirm("Some changes haven't been saved to your account yet and would be lost. Log out anyway?")) return stay();
       const up = await store.finishDrops();
       const which = up === 1 ? "A calendar link you turned off may still work" : `${up} calendar links you turned off may still work`;
       if (up && !confirm(`${which}, because Waypoint couldn't reach the calendar service. It will try again the next time you log in to this account in this browser. Log out anyway?`)) return stay();
@@ -792,9 +764,8 @@ document.addEventListener("click", async (e) => {
     case "add-old": {
       const text = store.oldData();
       if (!text || !(await addBackup(text))) return;
-      await store.sync();
       // Only clear the old copy once the account has it.
-      if (!store.unsaved) store.removeOldData();
+      if (await store.save()) store.removeOldData();
       return render();
     }
     case "drop-old":
@@ -808,7 +779,7 @@ document.addEventListener("click", async (e) => {
     }
     case "load-sample":
       if (d().trips.length && !confirm("Add the sample trip and two sample travelers to your data?")) return;
-      await store.update((data) => {
+      store.update((data) => {
         const s = sampleData();
         data.travelers.push(...s.travelers);
         data.trips.unshift(...s.trips);
@@ -822,13 +793,10 @@ document.addEventListener("change", async (e) => {
   const [, id] = route();
   // Saved on leaving the box, so ticking the checklist next to it can't lose what was typed.
   if (el.matches("#notes-form textarea"))
-    return void (await store.update((data) => {
-      const t = data.trips.find((x) => x.id === id);
-      if (t) t.notes = el.value;
-    }));
+    return void store.editTrip(id, (trip) => void (trip.notes = el.value));
   if (el.dataset.action === "todo") {
-    await store.update((data) => {
-      const x = data.trips.find((t) => t.id === id)?.todos.find((x) => x.id === el.dataset.id);
+    store.editTrip(id, (trip) => {
+      const x = trip.todos.find((x) => x.id === el.dataset.id);
       if (x) x.done = el.checked;
     });
     return rerender();
@@ -837,22 +805,22 @@ document.addEventListener("change", async (e) => {
     const t = tripOf(id), f = t?.flights.find((x) => x.id === el.dataset.id), on = el.checked;
     if (!t || !f) return;
     if (on && !maySave(t, f.id, (trip) => bookRide(trip, f, on))) return void (el.checked = false);
-    await store.update((data) => bookRide(data.trips.find((x) => x.id === t.id)!, f, on));
+    store.editTrip(t.id, (trip) => bookRide(trip, f, on));
     rerender();
     if (el.dataset.where === "detail") openDialog(flightDetail(d(), tripOf(t.id)!, f.id));
     return [...document.querySelectorAll<HTMLElement>(`[data-action="booked"][data-where="${el.dataset.where}"]`)].find((x) => x.dataset.id === f.id)?.focus();
   }
   if (el.dataset.action === "place-done") {
-    await store.update((data) => {
-      const p = data.trips.find((x) => x.id === id)?.places.find((x) => x.id === el.dataset.id);
+    store.editTrip(id, (trip) => {
+      const p = trip.places.find((x) => x.id === el.dataset.id);
       if (p) p.done = el.checked || undefined;
     });
     rerender();
     return [...document.querySelectorAll<HTMLElement>('[data-action="place-done"]')].find((x) => x.dataset.id === el.dataset.id)?.focus();
   }
   if (el.dataset.action === "hotel-booked") {
-    await store.update((data) => {
-      const h = data.trips.find((x) => x.id === id)?.hotels.find((x) => x.id === el.dataset.id);
+    store.editTrip(id, (trip) => {
+      const h = trip.hotels.find((x) => x.id === el.dataset.id);
       if (h) h.booked = el.checked || undefined;
     });
     rerender();
